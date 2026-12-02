@@ -7,6 +7,13 @@ import {chooseCar, bluetoothAvailable} from './ble.mjs';
 import {Renderer} from './render.mjs';
 import {WEAPON_LABEL} from './battle.mjs';
 import {humanLaneTarget} from './car.mjs';
+import {carIdentity, buildLeaderboard, makeTestEntry, validateTestEntry, summarizeTestLog, TEST_STAGES, OUTCOMES} from './classroom.mjs';
+const LABEL_PREFIX = 'slipstream.driverLabel.';
+function loadStudentLabel(driver) { const id = carIdentity(driver).deviceId; if (!id) return driver.studentLabel ?? null; try { return localStorage.getItem(LABEL_PREFIX + id) || null; } catch { return null; } }
+function saveStudentLabel(driver) { const id = carIdentity(driver).deviceId; if (!id) return; try { if (driver.studentLabel) localStorage.setItem(LABEL_PREFIX + id, driver.studentLabel); else localStorage.removeItem(LABEL_PREFIX + id); } catch {} }
+const TESTLOG_KEY = 'slipstream.testlog.v1', LEADER_KEY = 'slipstream.leaderboard.v1';
+function readStore(key) { try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : []; } catch { return []; } }
+function writeStore(key, rows) { try { localStorage.setItem(key, JSON.stringify(rows.slice(-500))); } catch {} }
 // Honest one-line per-car capability summary. Never upgrades a status: accepted
 // controls are named; everything else is shown as software-only or unimplemented.
 function capabilitySummary(cap) {
@@ -84,6 +91,11 @@ function addCard(driver) {
   const task = el('p', {className: 'driver-task', hidden: true});
   const locationReference = el('p', {className:'note'});
   const name = el('span', {className: 'name', textContent: driver.id + ' · ' + driver.car.name});
+  driver.studentLabel = driver.studentLabel ?? loadStudentLabel(driver);
+  const studentName = el('input', {type:'text', className:'student-name', maxLength:32, value: driver.studentLabel ?? ''});
+  studentName.setAttribute('placeholder','Driver name — who is this car?');
+  studentName.setAttribute('aria-label','Driver name for this car');
+  studentName.oninput = () => { driver.studentLabel = studentName.value.trim() || null; saveStudentLabel(driver); renderClassroom(); };
   const connection = el('p', {className:'note', textContent:'Connection: '+connectionLabel(driver)});
   const pairing = el('p', {className:'note pairing-identity', textContent:driver.car.simulated ? 'Practice car · simulator' : 'Paired Bluetooth name: ' + (driver.car.transport.name || 'Name not provided')});
   const modelNote = el('p', {className:'note', textContent:driver.car.model ? 'Check that the model matches your car.' : 'Choose the model printed on your car. Its Bluetooth name does not identify the model.'});
@@ -173,6 +185,7 @@ function addCard(driver) {
   for (const node of [locationReference, weaponsBox, capabilities, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison]) node.className += ' advanced-only';
   const card = el('div', {className: 'car'},
     el('div', {className: 'top'}, name, tag, code, remove),
+    el('label', {className:'field', textContent:'Driver (who is this car?)'}, studentName),
     pairing, connection, el('div', {className: 'grid'}, el('label', {className:'field',textContent:'Car model'}, model), el('label', {className:'field advanced-only',textContent:'Who drives'}, control)), modelNote,
     el('label', {className:'field',textContent:'Your car’s LED color'}, color), colorStatus,
     el('div', {className:'student-driver-actions student-only'}, screen, phone), phoneStatus,
@@ -223,7 +236,8 @@ function addCard(driver) {
   };
   remove.onclick = async () => { if (session.status === 'running' || session.status === 'paused' || countdown) halt('Car disconnected'); releasePad(driver, true); if (room) api('/rooms/' + room.room + '/seats', {method: 'POST', key: room.hostKey, body: {car: driver.id, remove: true}}).catch(() => {}); if (driver.sim) world.removeCar(driver.sim); await game.removeCar(driver); card.remove(); cards.delete(driver); refresh(); };
   recorder.add(driver);
-  $('cars').append(card); cards.set(driver, {card, model, modelNote, pairing, color, colorStatus, screen, phone, phoneStatus, energy, speed, left, right, locationReference, weaponsBox, capabilities, control, name, connection, seatBox, seatLink, cancelSeat, recover, browserControls, throttle, leftButton, rightButton, fireRow, task, cancellationComparison, forwardBaseline});
+  $('cars').append(card); cards.set(driver, {card, model, modelNote, pairing, color, colorStatus, screen, phone, phoneStatus, energy, speed, left, right, locationReference, weaponsBox, capabilities, control, name, studentName, connection, seatBox, seatLink, cancelSeat, recover, browserControls, throttle, leftButton, rightButton, fireRow, task, cancellationComparison, forwardBaseline});
+  renderClassroom();
   refresh();
 }
 
@@ -343,6 +357,44 @@ $('stop').onclick = () => halt('Host stopped');
 $('resume').onclick = () => { if (countdown || game.pitReason) return; try { requireVisible(); if(isStudent() && !studentDriveReady())throw new Error('Scan the track and connect a driver before starting.'); session.reset(); activeMission = null; if (game.drivers.some(d => d.control === 'bot')) { game.stopAll(); countdown = {kind:'free', until:performance.now()+3000, ids:game.drivers.filter(d=>d.control!=='none').map(d=>d.id)}; renderRound(); return; } game.resume(); $('results').hidden = true; log('Free drive ready. Apply throttle to move.'); refresh(); } catch (error) { log(error.message); } };
 $('top').oninput = () => { if (session.status === 'running') recordEligible = false; game.topSpeed = Number($('top').value); $('topLabel').textContent = 'Speed ceiling ' + game.topSpeed + ' mm/s'; };
 if ($('curveAssist')) { game.curveAssist = $('curveAssist').checked; $('curveAssist').onchange = () => { if (session.status === 'running') recordEligible = false; game.curveAssist = $('curveAssist').checked; log('Curve assist ' + (game.curveAssist ? 'on: driven cars auto-slow on curves.' : 'off.')); }; }
+// Classroom data: students log their own observations per car; export to share.
+if ($('logStage')) {
+  for (const s of TEST_STAGES) $('logStage').append(new Option(s, s));
+  for (const o of OUTCOMES) $('logOutcome').append(new Option(o, o));
+  $('logSave').onclick = () => {
+    const driver = game.drivers.find(d => String(d.id) === $('logCar').value);
+    if (!driver) { log('Choose a car to log.'); return; }
+    const idc = carIdentity(driver);
+    const entry = makeTestEntry({key: idc.key, deviceId: idc.deviceId, slot: idc.slot, label: idc.label,
+      model: idc.model, modelName: idc.modelName, firmware: idc.firmware,
+      stage: $('logStage').value, outcome: $('logOutcome').value,
+      speed: Number($('logSpeed').value) || game.topSpeed, control: driver.control, notes: $('logNotes').value, at: Date.now()});
+    const v = validateTestEntry(entry);
+    if (!v.ok) { log('Cannot log: need ' + v.errors.join(', ') + '.'); return; }
+    const rows = readStore(TESTLOG_KEY); rows.push(entry); writeStore(TESTLOG_KEY, rows);
+    $('logNotes').value = ''; log('Logged: ' + entry.label + ' · ' + entry.stage + ' · ' + entry.outcome); renderClassroom();
+  };
+  $('logExport').onclick = () => {
+    const blob = new Blob([JSON.stringify(readStore(TESTLOG_KEY), null, 2)], {type: 'application/json'});
+    const a = el('a', {href: URL.createObjectURL(blob), download: 'slipstream-testlog.json'}); a.click(); URL.revokeObjectURL(a.href);
+  };
+}
+function renderClassroom() {
+  if (!$('logCar')) return;
+  const sel = $('logCar').value;
+  $('logCar').replaceChildren(...game.drivers.map(d => new Option(d.id + ' · ' + (d.studentLabel || d.car.name), String(d.id))));
+  if (sel && game.drivers.some(d => String(d.id) === sel)) $('logCar').value = sel;
+  const summary = summarizeTestLog(readStore(TESTLOG_KEY));
+  $('logSummary').textContent = summary.cars.length
+    ? summary.cars.map(c => (c.label || '?') + ' (' + (c.modelName || 'car') + '): ' + c.observations + ' logs' +
+        (c.candidateTopSpeed ? ', candidate top ' + c.candidateTopSpeed + ' mm/s' : '') +
+        ' · candidate: ' + (TEST_STAGES.filter(s => c.stages[s].candidate).join(', ') || 'none')).join('\n')
+    : 'No observations yet.';
+  const board = buildLeaderboard(readStore(LEADER_KEY));
+  $('leaderboard').replaceChildren(...(board.length
+    ? board.map(r => el('li', {textContent: '#' + r.rank + '  ' + (r.label || r.modelName || 'car') + '  ·  ' + r.bestLapS.toFixed(2) + ' s' + (r.label && r.modelName ? ' (' + r.modelName + ')' : '')}))
+    : [el('li', {textContent: 'No laps recorded yet.'})]));
+}
 game.onTrack = track => {
   if(scanAttempt?.stage==='scanning'){sampleScanCounts();scanAttempt.stage='complete';scanAttempt.pieces=track.count;}
   if (!game.drivers.every(d => d.car.simulated)) try { localStorage.setItem(SAVED, JSON.stringify(track.toJSON())); } catch {}
@@ -514,6 +566,21 @@ function showResults() {
     const winner = view.winnerIds.includes(row.id) && view.mode !== 'team' ? ' ★' : '';
     return el('li', {}, el('strong', {textContent: label + winner}), el('span', {textContent: row.laps + ' laps · ' + (row.task ? row.score + ' pts · ' + row.task.completed + (row.task.total ? ' / ' + row.task.total + ' tasks' : ' gates') : view.mode === 'battle' ? row.score + ' pts' : lapText(row.bestLapMs)) + record + earned}));
   }));
+  // Record best laps into the classroom leaderboard, keyed by the physical car + driver.
+  try {
+    const board = readStore(LEADER_KEY);
+    for (const row of view.rows) {
+      if (!(Number(row.bestLapMs) > 0)) continue;
+      const driver = game.drivers.find(d => d.id === row.id); if (!driver) continue;
+      const idc = carIdentity(driver), existing = board.find(b => b.key === idc.key);
+      if (!existing || row.bestLapMs < existing.bestLapMs) {
+        const entry = {key: idc.key, label: idc.label, modelName: idc.modelName, firmware: idc.firmware, bestLapMs: row.bestLapMs, laps: row.laps, at: Date.now()};
+        if (existing) Object.assign(existing, entry); else board.push(entry);
+      }
+    }
+    writeStore(LEADER_KEY, board);
+  } catch {}
+  renderClassroom();
   $('results').hidden = false;
 }
 $('endRound').onclick = () => halt('Finished by host');
