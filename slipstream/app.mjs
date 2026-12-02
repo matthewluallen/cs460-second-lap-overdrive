@@ -11,6 +11,9 @@ import {carIdentity, buildLeaderboard, makeTestEntry, validateTestEntry, summari
 const LABEL_PREFIX = 'slipstream.driverLabel.';
 function loadStudentLabel(driver) { const id = carIdentity(driver).deviceId; if (!id) return driver.studentLabel ?? null; try { return localStorage.getItem(LABEL_PREFIX + id) || null; } catch { return null; } }
 function saveStudentLabel(driver) { const id = carIdentity(driver).deviceId; if (!id) return; try { if (driver.studentLabel) localStorage.setItem(LABEL_PREFIX + id, driver.studentLabel); else localStorage.removeItem(LABEL_PREFIX + id); } catch {} }
+const PROFILE_PREFIX = 'slipstream.profile.';
+function loadStudentProfile(driver) { const id = carIdentity(driver).deviceId; if (!id) return null; try { return JSON.parse(localStorage.getItem(PROFILE_PREFIX + id)) || null; } catch { return null; } }
+function saveStudentProfile(driver) { const id = carIdentity(driver).deviceId; if (!id) return; try { localStorage.setItem(PROFILE_PREFIX + id, JSON.stringify({ceiling: Number.isFinite(driver.speedCeiling) ? driver.speedCeiling : null, label: driver.studentLabel ?? null})); } catch {} }
 const TESTLOG_KEY = 'slipstream.testlog.v1', LEADER_KEY = 'slipstream.leaderboard.v1';
 function readStore(key) { try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : []; } catch { return []; } }
 function writeStore(key, rows) { try { localStorage.setItem(key, JSON.stringify(rows.slice(-500))); } catch {} }
@@ -95,7 +98,13 @@ function addCard(driver) {
   const studentName = el('input', {type:'text', className:'student-name', maxLength:32, value: driver.studentLabel ?? ''});
   studentName.setAttribute('placeholder','Driver name — who is this car?');
   studentName.setAttribute('aria-label','Driver name for this car');
-  studentName.oninput = () => { driver.studentLabel = studentName.value.trim() || null; saveStudentLabel(driver); renderClassroom(); };
+  studentName.oninput = () => { driver.studentLabel = studentName.value.trim() || null; saveStudentLabel(driver); saveStudentProfile(driver); renderClassroom(); };
+  const savedProfile = loadStudentProfile(driver);
+  if (savedProfile && Number.isFinite(savedProfile.ceiling)) driver.speedCeiling = savedProfile.ceiling;
+  const carCeiling = el('input', {type:'number', min:0, max:1200, step:50, className:'car-ceiling', value: Number.isFinite(driver.speedCeiling) ? driver.speedCeiling : ''});
+  carCeiling.setAttribute('placeholder','uses global');
+  carCeiling.setAttribute('aria-label','This car max speed (mm/s)');
+  carCeiling.oninput = () => { const v = Number(carCeiling.value); driver.speedCeiling = Number.isFinite(v) && v > 0 ? v : undefined; saveStudentProfile(driver); };
   const connection = el('p', {className:'note', textContent:'Connection: '+connectionLabel(driver)});
   const pairing = el('p', {className:'note pairing-identity', textContent:driver.car.simulated ? 'Practice car · simulator' : 'Paired Bluetooth name: ' + (driver.car.transport.name || 'Name not provided')});
   const modelNote = el('p', {className:'note', textContent:driver.car.model ? 'Check that the model matches your car.' : 'Choose the model printed on your car. Its Bluetooth name does not identify the model.'});
@@ -182,10 +191,11 @@ function addCard(driver) {
   browserControls.append(fireRow);
   const left = el('span'), right = el('span'), weaponsBox = el('div', {className: 'weapons'});
   const capabilities = el('p', {className: 'note capabilities-card'});
+  const ceilingField = el('label', {className:'field advanced-only', textContent:'This car max speed (blank = global)'}, carCeiling);
   for (const node of [locationReference, weaponsBox, capabilities, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison]) node.className += ' advanced-only';
   const card = el('div', {className: 'car'},
     el('div', {className: 'top'}, name, tag, code, remove),
-    el('label', {className:'field', textContent:'Driver (who is this car?)'}, studentName),
+    el('label', {className:'field', textContent:'Driver (who is this car?)'}, studentName), ceilingField,
     pairing, connection, el('div', {className: 'grid'}, el('label', {className:'field',textContent:'Car model'}, model), el('label', {className:'field advanced-only',textContent:'Who drives'}, control)), modelNote,
     el('label', {className:'field',textContent:'Your car’s LED color'}, color), colorStatus,
     el('div', {className:'student-driver-actions student-only'}, screen, phone), phoneStatus,

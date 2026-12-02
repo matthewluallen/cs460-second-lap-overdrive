@@ -475,6 +475,9 @@ export class Game {
       if (!car.connected || car.initializing || (this.phase === 'scanning' && d === this.scanner)) continue;
       if (car.safetyReason) { d.input = emptyInput(); continue; }
       if (d.control === 'bot' && !d.cpuArmed) { d.input = emptyInput(); car.setSpeed(0); continue; }
+      // Per-driver tuning: a student may set their own car's ceiling, but never above
+      // the operator's global ceiling, which stays the hard safety maximum.
+      const ceiling = Number.isFinite(d.speedCeiling) ? Math.max(0, Math.min(d.speedCeiling, this.topSpeed)) : this.topSpeed;
       let cpuTrackCeiling=1;
       if (d.bot && this.track) {
         d.bot.drive(now, d.input);
@@ -484,7 +487,7 @@ export class Game {
           if (Number.isFinite(d.objectiveInput.throttle)) d.input.throttle = Math.max(0, Math.min(1, d.objectiveInput.throttle));
           if (Number.isFinite(d.objectiveInput.lane)) d.input.lane = Math.max(-68, Math.min(68, d.objectiveInput.lane));
         }
-        cpuTrackCeiling=d.bot.applyTrackPolicy?.(now,d.input,{objective:!!d.objectiveInput,topSpeed:this.topSpeed}) ?? 1;
+        cpuTrackCeiling=d.bot.applyTrackPolicy?.(now,d.input,{objective:!!d.objectiveInput,topSpeed:ceiling}) ?? 1;
       }
       // Opt-in curve governor for human/phone/browser/gamepad drivers: cap speed
       // on curves and unconfirmed geometry, leaving steering to the driver. It
@@ -492,12 +495,12 @@ export class Game {
       let humanCurveCeiling=1;
       if (!d.bot && this.curveAssist && this.track && car.connected) {
         const {ordinaryStraight,remaining}=trackGeometry(car, this.track, now);
-        humanCurveCeiling=curveSpeedCeiling(ordinaryStraight, remaining, this.topSpeed);
+        humanCurveCeiling=curveSpeedCeiling(ordinaryStraight, remaining, ceiling);
       }
       const input = d.input, truck = this.vehicles.models[String(car.model)]?.truck;
-      const wanted = Math.max(0, Math.min(1, input.throttle || 0)) * this.topSpeed * (truck ? 0.85 : 1);
+      const wanted = Math.max(0, Math.min(1, input.throttle || 0)) * ceiling * (truck ? 0.85 : 1);
       const limited = this.battle ? this.battle.limit(car, wanted, now) : {speed: wanted, accel: 1000};
-      const finalSpeed=Math.min(this.topSpeed*cpuTrackCeiling, this.topSpeed*humanCurveCeiling, limited.speed,this.laneCancellationComparison?300:Infinity);
+      const finalSpeed=Math.min(ceiling*cpuTrackCeiling, ceiling*humanCurveCeiling, limited.speed,this.laneCancellationComparison?300:Infinity);
       if (this.laneCancellationComparison?.stage==='acquiring-reference') input.lane=null;
       else if (d.bot && this.track) d.bot.confirmTrackLane?.(now,input,finalSpeed,limited.accel);
       car.setSpeed(finalSpeed, limited.accel);
