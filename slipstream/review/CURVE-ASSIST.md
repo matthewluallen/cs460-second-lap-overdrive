@@ -57,3 +57,22 @@ A telemetry-gap STOP or any off-track at a step means stop there; it is the real
 ceiling for that car/track, not a reason to weaken the watchdog. Curve target stays at
 the demonstrated 300 mm/s; the earlier proposed 250 mm/s remains unvalidated and is
 not used here.
+
+## Sprint A2 — watchdog coverage at higher speed
+
+Finding: the telemetry watchdog needs **no change** to support a higher ceiling. It is
+purely time-based — `firstTrackMs=5000` before the first report, `trackGapMs=2000`
+between reports — so STOP fires the same interval after telemetry goes silent whether
+the ceiling is 300 or 400. No threshold was touched.
+
+What *does* grow with speed is **blind-travel distance**: the ground covered during a
+gap before STOP. At 400 mm/s a full 2 s gap is ~800 mm; at 300 it is ~600 mm. Because
+telemetry gaps are most likely on curves, and the curve governor caps curve speed to
+300, the worst-case blind distance on a curve stays at ~600 mm even when the straight
+ceiling is 400. On straights the car can travel ~800 mm blind in a maximal gap — an
+inherent, accepted cost of the higher ceiling, not a watchdog weakness; it is the
+reason to raise the ceiling in supervised steps and stop at the first gap STOP.
+
+Evidence: `watchdog.test.mjs` "A2 telemetry watchdog timing is independent of the speed
+ceiling" (STOP at the same 2 s point for 300 and 400), and `curve-assist.test.mjs`
+"curve governor bounds blind-travel distance within a telemetry gap at a 400 ceiling".

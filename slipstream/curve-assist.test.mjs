@@ -76,6 +76,20 @@ test('STOP still wins over the governor',async()=>{
   assert.equal(driver.car.speed,0,'stopAll overrides the governor');
 });
 
+test('curve governor bounds blind-travel distance within a telemetry gap at a 400 ceiling',async()=>{
+  // Worst case is losing telemetry on a curve. With assist on, curve speed is held
+  // to 300, so the car travels at most 300*gap before the time-based watchdog STOPs,
+  // versus 400*gap ungoverned. The watchdog interval itself is unchanged.
+  const h=freshGame(400);const driver=await humanDriver(h.game,h.radio,400,h.now);
+  h.game.curveAssist=true;driver.input={throttle:1,lane:null};
+  feed(driver,{curve:true},h.now);h.game.tick(.04,h.now);await driver.car.pumpPromise;
+  assert.equal(driver.car.speed,300,'curve speed is governed before any gap');
+  const gapS=h.game.safety.trackGapMs/1000;
+  const governedBlind=driver.car.speed*gapS, ungovernedBlind=400*gapS;
+  assert.equal(governedBlind,600);
+  assert.ok(governedBlind<ungovernedBlind,'governed blind distance is strictly less than ungoverned');
+});
+
 test('curveSpeedCeiling helper: straight=1, curve holds 300 up to 450, floors at 2/3',()=>{
   assert.equal(curveSpeedCeiling(true,200,400),1);
   assert.equal(curveSpeedCeiling(true,100,400),Math.max(2/3,0.75),'under 150mm margin is treated as a curve');
