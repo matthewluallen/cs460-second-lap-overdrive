@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slipstream · Trace replay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="replay" data-view="advanced">
+<header class="replay-head">
+  <h1>Slipstream · Trace replay</h1>
+  <label class="field">Open a saved trace <input id="file" type="file" accept="application/json,.json"></label>
+  <span id="status" class="note">Pick a trace file saved from a session.</span>
+</header>
+<p id="meta" class="note"></p>
+<div class="replay-controls row">
+  <button id="play" disabled>Play</button>
+  <label class="field">Speed <select id="rate"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+  <input id="scrub" type="range" min="0" max="0" value="0" step="1" disabled>
+  <span id="clock" class="note">0 ms</span>
+</div>
+<main class="replay-main">
+  <section class="replay-cars"><h2>Cars</h2><table><thead><tr><th>Car</th><th>Speed</th><th>Piece</th><th>Offset</th><th>Dir</th><th>Recv/Exec</th><th>Lane reqs</th><th>Cancels</th></tr></thead><tbody id="cars"></tbody></table></section>
+  <section class="replay-events"><h2>Events</h2><ol id="events" class="note"></ol></section>
+</main>
+<script type="module" src="replay-page.mjs"></script>
+</body>
+</html>

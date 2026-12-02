@@ -59,12 +59,32 @@ function render(view) {
 function rowMessage(text) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 7; td.textContent = text; td.className = 'note'; tr.append(td); return tr; }
 function liMessage(text) { const li = document.createElement('li'); li.textContent = text; li.className = 'note'; return li; }
 
+// Rolling session history so the board can be saved. Capped; one sample per poll, and
+// only when something is reporting, to keep the file small.
+const history = []; const HISTORY_MAX = 4000;
+let lastView = null;
+function recordHistory(view) {
+  lastView = view;
+  if (!view.count) return;
+  history.push({at: view.at, cars: view.grid.map(c => ({carId: c.carId, label: c.label, modelName: c.modelName,
+    speed: c.speed, lane: c.lane, laps: c.laps, bestLapMs: c.bestLapMs, progress: c.progress, health: c.health})) });
+  if (history.length > HISTORY_MAX) history.splice(0, history.length - HISTORY_MAX);
+}
+$('saveBoard').onclick = () => {
+  const code = $('code').value.trim() || 'class';
+  const payload = {format: 'slipstream-class-session-v1', classCode: code, savedAt: new Date().toISOString(),
+    finalLeaderboard: lastView?.leaderboard ?? [], cars: lastView?.grid ?? [], samples: history.length, history};
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'slipstream-board-' + code + '-' + Date.now() + '.json'; a.click(); URL.revokeObjectURL(a.href);
+};
+
 let inFlight = false;
 async function tick() {
   const code = $('code').value.trim();
   if (!CLASS_RE.test(code)) { $('status').textContent = 'Enter a class code'; return; }
   if (inFlight) return; inFlight = true;
-  try { const view = await api('/class/' + code); render(view); $('status').textContent = view.count + (view.count === 1 ? ' car' : ' cars') + ' · live'; }
+  try { const view = await api('/class/' + code); render(view); recordHistory(view); $('status').textContent = view.count + (view.count === 1 ? ' car' : ' cars') + ' · live · ' + history.length + ' saved samples'; }
   catch { $('status').textContent = 'Waiting for the server…'; }
   finally { inFlight = false; }
 }
