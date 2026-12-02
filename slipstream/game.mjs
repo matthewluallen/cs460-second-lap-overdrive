@@ -1,7 +1,7 @@
 // Game orchestration with no DOM: drivers, scanning, battle and the control loop.
 import {Car, LANE_STEP} from './car.mjs';
 import {Pieces, Track, TrackMapper, traversal, trackFromPlan, LANE_LIMIT, POSITION_MAX_AGE_MS} from './track.mjs';
-import {Battle, Bot, loadout} from './battle.mjs';
+import {Battle, Bot, loadout, trackGeometry, curveSpeedCeiling} from './battle.mjs';
 
 export const MAX_CARS = 4;
 export const TEAM_COLORS = [[0, 1, 0], [0, 0.4, 1], [1, 0.5, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0], [1, 1, 1], [1, 0, 0.3]];
@@ -11,7 +11,7 @@ export class Game {
   constructor({pieces, weapons, vehicles, clock = () => performance.now(), log = () => {}, safety = {}, schedule = (fn,ms) => setTimeout(fn,ms), unschedule = timer => clearTimeout(timer)}) {
     this.pieces = new Pieces(pieces); this.weapons = weapons; this.vehicles = vehicles;
     this.clock = clock; this.log = log; this.schedule = schedule; this.unschedule = unschedule; this.diagnostic = null;
-    this.laneCancellationComparison=null; this.forwardBaseline=null;
+    this.laneCancellationComparison=null; this.forwardBaseline=null; this.curveAssist=false;
     this.safety = {firstTrackMs:5000, trackGapMs:2000, stopGraceMs:1000, scanMs:45000, scanLaps:3, ...safety};
     for (const value of Object.values(this.safety)) if (!Number.isFinite(value) || value <= 0) throw new Error("Invalid safety limit");
     this.drivers = []; this.track = null; this.battle = null; this.mapper = null; this.scanner = null;
@@ -484,10 +484,18 @@ export class Game {
         }
         cpuTrackCeiling=d.bot.applyTrackPolicy?.(now,d.input,{objective:!!d.objectiveInput,topSpeed:this.topSpeed}) ?? 1;
       }
+      // Opt-in curve governor for human/phone/browser/gamepad drivers: cap speed
+      // on curves and unconfirmed geometry, leaving steering to the driver. It
+      // only ever lowers speed, never sets a lane, and is a no-op at a 300 ceiling.
+      let humanCurveCeiling=1;
+      if (!d.bot && this.curveAssist && this.track && car.connected) {
+        const {ordinaryStraight,remaining}=trackGeometry(car, this.track, now);
+        humanCurveCeiling=curveSpeedCeiling(ordinaryStraight, remaining, this.topSpeed);
+      }
       const input = d.input, truck = this.vehicles.models[String(car.model)]?.truck;
       const wanted = Math.max(0, Math.min(1, input.throttle || 0)) * this.topSpeed * (truck ? 0.85 : 1);
       const limited = this.battle ? this.battle.limit(car, wanted, now) : {speed: wanted, accel: 1000};
-      const finalSpeed=Math.min(this.topSpeed*cpuTrackCeiling, limited.speed,this.laneCancellationComparison?300:Infinity);
+      const finalSpeed=Math.min(this.topSpeed*cpuTrackCeiling, this.topSpeed*humanCurveCeiling, limited.speed,this.laneCancellationComparison?300:Infinity);
       if (this.laneCancellationComparison?.stage==='acquiring-reference') input.lane=null;
       else if (d.bot && this.track) d.bot.confirmTrackLane?.(now,input,finalSpeed,limited.accel);
       car.setSpeed(finalSpeed, limited.accel);

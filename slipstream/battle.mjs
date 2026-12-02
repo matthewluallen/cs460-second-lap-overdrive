@@ -386,6 +386,33 @@ export class Battle {
   scores() { return [...this.fighters.values()].map(f => ({name: f.car.name, kills: f.kills, deaths: f.deaths, laps: f.car.localizer?.laps ?? 0})).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths); }
 }
 
+// Shared track-geometry read used by both the CPU planner and the human curve
+// governor. Requires a fresh printed-code match on the exact current piece; a
+// transition-only prediction is not treated as a confirmed ordinary straight.
+export function trackGeometry(car, track, now) {
+  const localizer=car?.localizer, estimate=localizer?.estimate(now);
+  const piece=estimate?.located ? track?.pieces[estimate.index] : null;
+  const definition=piece ? car.pieces?.get(piece.id) : null;
+  const positionAt=car?.telemetry?.lastPositionAt;
+  const fresh=Number.isFinite(positionAt) && now>=positionAt && now-positionAt<=POSITION_MAX_AGE_MS && (car.motionSince===undefined || positionAt>=car.motionSince);
+  const ordinaryStraight=!!(fresh && localizer?.seenCode && localizer.lastId===piece?.id && definition?.kind==='straight' && !definition.unverified && !piece.inferred && !piece.unverified && Number.isFinite(estimate.progress) && estimate.progress>=0 && estimate.progress<=1 && Number.isFinite(piece.length) && piece.length>0);
+  const remaining=ordinaryStraight ? (1-estimate.progress)*piece.length : 0;
+  const safeLane=ordinaryStraight && remaining>=250 && Number.isFinite(localizer.speed) && localizer.speed>0 && Number.isFinite(estimate.lateral) && Math.abs(estimate.lateral)<=LANE_LIMIT;
+  const encounter=safeLane ? estimate.index+':'+estimate.direction+':'+localizer.sectionVisit : null;
+  return {ordinaryStraight,remaining,safeLane,encounter,estimate,positionAt};
+}
+
+// Curve speed governor. Full selected speed only on a confirmed ordinary straight
+// with at least 150 mm of margin; otherwise cap so curve speed holds the already
+// demonstrated 300 mm/s (never below 2/3 throttle). Returns a 0..1 multiplier on
+// topSpeed. At topSpeed 300 this is 1 everywhere, so it is a no-op until a higher
+// ceiling is selected. It only ever lowers speed; it never raises it or steers.
+export function curveSpeedCeiling(ordinaryStraight, remaining, topSpeed) {
+  const selected=Number.isFinite(topSpeed) && topSpeed>0 ? topSpeed : 300;
+  const curveCeiling=Math.max(2/3,Math.min(1,300/selected));
+  return ordinaryStraight && remaining>=150 ? 1 : curveCeiling;
+}
+
 // A simple computer driver: cruise, line up on the nearest car ahead, shoot when it can.
 export class Bot {
   constructor(car, battle, {skill = 0.7} = {}) { this.car = car; this.battle = battle; this.skill = skill; this.nextLane = 0; this.cruise = 0.55 + Math.random() * 0.2; this.mineAt = 0; }
@@ -396,16 +423,7 @@ export class Bot {
   // Require a fresh printed-code match on this exact piece; a transition-only
   // prediction must not authorize automatic lateral movement.
   #trackGeometry(now) {
-    const car=this.car, localizer=car.localizer, estimate=localizer?.estimate(now);
-    const piece=estimate?.located ? this.battle.track?.pieces[estimate.index] : null;
-    const definition=piece ? car.pieces?.get(piece.id) : null;
-    const positionAt=car.telemetry?.lastPositionAt;
-    const fresh=Number.isFinite(positionAt) && now>=positionAt && now-positionAt<=POSITION_MAX_AGE_MS && (car.motionSince===undefined || positionAt>=car.motionSince);
-    const ordinaryStraight=!!(fresh && localizer?.seenCode && localizer.lastId===piece?.id && definition?.kind==='straight' && !definition.unverified && !piece.inferred && !piece.unverified && Number.isFinite(estimate.progress) && estimate.progress>=0 && estimate.progress<=1 && Number.isFinite(piece.length) && piece.length>0);
-    const remaining=ordinaryStraight ? (1-estimate.progress)*piece.length : 0;
-    const safeLane=ordinaryStraight && remaining>=250 && Number.isFinite(localizer.speed) && localizer.speed>0 && Number.isFinite(estimate.lateral) && Math.abs(estimate.lateral)<=LANE_LIMIT;
-    const encounter=safeLane ? estimate.index+':'+estimate.direction+':'+localizer.sectionVisit : null;
-    return {ordinaryStraight,remaining,safeLane,encounter,estimate,positionAt};
+    return trackGeometry(this.car, this.battle.track, now);
   }
   applyTrackPolicy(now, input, {objective=false,topSpeed=300} = {}) {
     const {ordinaryStraight,remaining,safeLane,encounter,estimate,positionAt}=this.#trackGeometry(now);
@@ -413,9 +431,7 @@ export class Bot {
     // by scans: 200 mm/s produced a real two-second telemetry gap on a curve.
     // This is a cap, not a minimum imposed on objective or combat throttles;
     // neither this policy nor a scan proves telemetry coverage on every track.
-    const selected=Number.isFinite(topSpeed) && topSpeed>0 ? topSpeed : 300;
-    const curveCeiling=Math.max(2/3,Math.min(1,300/selected));
-    const ceiling=ordinaryStraight && remaining>=150 ? 1 : curveCeiling;
+    const ceiling=curveSpeedCeiling(ordinaryStraight, remaining, topSpeed);
     const active=!!this.battle.active || objective;
     input.throttle=active ? Math.min(Math.max(0,Number.isFinite(input.throttle)?input.throttle:0),ceiling) : ceiling;
     const intent=input.lane;
