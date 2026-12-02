@@ -4,6 +4,7 @@
 import {encode, decode, rgb, EFFECT, TURN, MAX_SPEED, offsetIsKnown} from './protocol.mjs';
 import {initializationPhases} from './initialization.mjs';
 import {Localizer, LANE_LIMIT, POSITION_MAX_AGE_MS} from './track.mjs';
+import {mapZoneObservations} from './powerzone.mjs';
 
 const lateralCommand = bytes => [0x25,0x2c,0x32,0x34].includes(bytes[1]);
 const offsetCommand = bytes => [0x2c,0x34].includes(bytes[1]);
@@ -258,6 +259,20 @@ export class Car {
         const key = m.type === 'zoneSupercode' ? 'zoneCodes' : 'supercodes';
         this.telemetry[key] = (this.telemetry[key] ?? 0) + 1;
         this.telemetry.lastSpecialCode = {type:m.type,code:m.code,rawTag:m.rawTag,at:now};
+        // Capture the localization context at the code so a real drive across the
+        // Power Zone can be mapped (code -> piece, direction, progress) afterwards.
+        // This is evidence capture only; it awards no effect and proves no entry.
+        const est = this.localizer?.estimate(now);
+        const located = !!est?.located;
+        const obs = {type:m.type, code:m.code, rawTag:m.rawTag, at:now, located,
+          pieceIndex: located ? est.index : null,
+          pieceId: located ? (this.localizer?.track?.pieces[est.index]?.id ?? null) : null,
+          progress: located && Number.isFinite(est.progress) ? est.progress : null,
+          direction: located ? est.direction : null,
+          lateral: located && Number.isFinite(est.lateral) ? est.lateral : null,
+          speed: Number.isFinite(this.reportedSpeed) ? this.reportedSpeed : null};
+        (this.telemetry.zoneObservations ??= []).push(obs);
+        if (this.telemetry.zoneObservations.length > 100) this.telemetry.zoneObservations.shift();
       }
       if (m.type === 'position' || m.type === 'transition') {
         this.lastTrackAt = now;
@@ -351,6 +366,7 @@ export class Car {
       millivolts:this.millivolts,notificationAgeMs:age(this.telemetry.lastNotificationAt),positionAgeMs:age(this.telemetry.lastPositionAt),
       lateralEstimate:this.lateralEstimate?{...this.lateralEstimate}:null,diagnosticMotion:!!this.diagnosticMotion,diagnosticSteering:!!this.diagnosticSteering,
       ...this.telemetry,counts:{...this.telemetry.counts},startingCalibration:this.startingCalibration??null,
+      powerZone:this.telemetry.zoneObservations?.length?mapZoneObservations(this.telemetry.zoneObservations):null,
       scanAllowanceRequested:this.scanDelocalizationAllowance,physicalStopVerified:false};
   }
   beginScanDelocalization() {
