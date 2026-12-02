@@ -21,6 +21,16 @@ export function carIdentity(driver) {
 
 const str = v => (typeof v === 'string' ? v.trim() : '');
 
+// Globally-unique key for the shared class board. A real car's Bluetooth device id is
+// already unique; a simulator/no-id car's local key ("slot:N") is NOT unique across
+// browsers, so it is namespaced with a per-browser clientId to stop two students'
+// sim cars from overwriting each other on the board.
+export function boardKey(identity, clientId) {
+  if (identity && identity.deviceId) return identity.deviceId;
+  const base = (identity && identity.key) || 'slot:?';
+  return (clientId ? clientId + ':' : '') + base;
+}
+
 // results: [{key, label, modelName, firmware, bestLapMs, laps, at}]. Best lap per car
 // identity (not per model), so two same-model cars are ranked separately. Ties share a
 // rank. Each row keeps the label from its best run so "who is whose" is visible.

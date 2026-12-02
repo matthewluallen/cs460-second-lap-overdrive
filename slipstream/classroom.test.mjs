@@ -2,7 +2,7 @@
 // and the student test log aggregates to candidate (never accepted) evidence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carIdentity, buildLeaderboard, makeTestEntry, validateTestEntry, summarizeTestLog, TEST_STAGES} from './classroom.mjs';
+import {carIdentity, boardKey, buildLeaderboard, makeTestEntry, validateTestEntry, summarizeTestLog, TEST_STAGES} from './classroom.mjs';
 
 test('two same-model cars get distinct identities by device id, with student labels',()=>{
   const a=carIdentity({id:1,studentLabel:'Alex',car:{model:12,name:'Guardian',version:11866,transport:{id:'dev-AAA'}}});
@@ -15,6 +15,16 @@ test('two same-model cars get distinct identities by device id, with student lab
 test('a simulated car with no device id falls back to its driver slot',()=>{
   const s=carIdentity({id:3,car:{model:12,name:'Guardian',transport:{}}});
   assert.equal(s.key,'slot:3'); assert.equal(s.deviceId,null);
+});
+
+test('boardKey: real cars use their device id; sim cars are namespaced per browser',()=>{
+  const real=carIdentity({id:1,car:{model:12,transport:{id:'dev-AAA'}}});
+  assert.equal(boardKey(real,'clientX'),'dev-AAA','device id already unique');
+  // Two students, both driver slot 1 with no device id: must NOT collide.
+  const simA=carIdentity({id:1,car:{model:12,transport:{}}});
+  const simB=carIdentity({id:1,car:{model:12,transport:{}}});
+  assert.notEqual(boardKey(simA,'clientA'),boardKey(simB,'clientB'));
+  assert.equal(boardKey(simA,'clientA'),'clientA:slot:1');
 });
 
 test('leaderboard ranks per car identity, keeps the best run label, ties share a rank',()=>{

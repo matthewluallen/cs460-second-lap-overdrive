@@ -7,7 +7,10 @@ import {chooseCar, bluetoothAvailable} from './ble.mjs';
 import {Renderer} from './render.mjs';
 import {WEAPON_LABEL} from './battle.mjs';
 import {humanLaneTarget} from './car.mjs';
-import {carIdentity, buildLeaderboard, makeTestEntry, validateTestEntry, summarizeTestLog, TEST_STAGES, OUTCOMES} from './classroom.mjs';
+import {carIdentity, boardKey, buildLeaderboard, makeTestEntry, validateTestEntry, summarizeTestLog, TEST_STAGES, OUTCOMES} from './classroom.mjs';
+// Stable per-browser id so simulator / no-Bluetooth-id cars stay distinct across
+// students on the shared class board (real cars use their unique Bluetooth id).
+const CLIENT_ID = (() => { try { let v = localStorage.getItem('slipstream.clientId'); if (!v) { v = 'c' + Math.random().toString(36).slice(2, 10); localStorage.setItem('slipstream.clientId', v); } return v; } catch { return 'c' + Math.random().toString(36).slice(2, 10); } })();
 const LABEL_PREFIX = 'slipstream.driverLabel.';
 function loadStudentLabel(driver) { const id = carIdentity(driver).deviceId; if (!id) return driver.studentLabel ?? null; try { return localStorage.getItem(LABEL_PREFIX + id) || null; } catch { return null; } }
 function saveStudentLabel(driver) { const id = carIdentity(driver).deviceId; if (!id) return; try { if (driver.studentLabel) localStorage.setItem(LABEL_PREFIX + id, driver.studentLabel); else localStorage.removeItem(LABEL_PREFIX + id); } catch {} }
@@ -424,7 +427,7 @@ function publishClassTelemetry() {
     const s = snap.find(r => r.id === d.id) || {}, vr = rows.get(d.id) || {}, idc = carIdentity(d);
     const health = (vr.offTrack || s.safetyReason === 'Off track') ? 'off-track' : s.speed ? (s.located ? 'ok' : 'stale') : 'stopped';
     api('/class/' + classId + '/report', {method: 'POST', body: {
-      carId: idc.key, label: idc.label, model: idc.model, modelName: idc.modelName, firmware: idc.firmware,
+      carId: boardKey(idc, CLIENT_ID), label: idc.label, model: idc.model, modelName: idc.modelName, firmware: idc.firmware,
       speed: s.speed, lane: s.lateral, battery: s.millivolts, located: !!s.located,
       progress: s.circuitProgress, direction: s.circuitDirection, laps: vr.laps, bestLapMs: vr.bestLapMs, lastLapMs: vr.lastLapMs,
       offTrack: !!vr.offTrack, wrongWay: !!vr.wrongWay, color: Array.isArray(s.color) ? colorHex(s.color) : null,
@@ -611,9 +614,9 @@ function showResults() {
     for (const row of view.rows) {
       if (!(Number(row.bestLapMs) > 0)) continue;
       const driver = game.drivers.find(d => d.id === row.id); if (!driver) continue;
-      const idc = carIdentity(driver), existing = board.find(b => b.key === idc.key);
+      const idc = carIdentity(driver), key = boardKey(idc, CLIENT_ID), existing = board.find(b => b.key === key);
       if (!existing || row.bestLapMs < existing.bestLapMs) {
-        const entry = {key: idc.key, label: idc.label, modelName: idc.modelName, firmware: idc.firmware, bestLapMs: row.bestLapMs, laps: row.laps, at: Date.now()};
+        const entry = {key, label: idc.label, modelName: idc.modelName, firmware: idc.firmware, bestLapMs: row.bestLapMs, laps: row.laps, at: Date.now()};
         if (existing) Object.assign(existing, entry); else board.push(entry);
       }
     }
