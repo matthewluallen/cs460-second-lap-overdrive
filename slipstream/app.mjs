@@ -7,6 +7,17 @@ import {chooseCar, bluetoothAvailable} from './ble.mjs';
 import {Renderer} from './render.mjs';
 import {WEAPON_LABEL} from './battle.mjs';
 import {humanLaneTarget} from './car.mjs';
+// Honest one-line per-car capability summary. Never upgrades a status: accepted
+// controls are named; everything else is shown as software-only or unimplemented.
+function capabilitySummary(cap) {
+  const accepted = Object.entries(cap.controls).filter(([,v]) => v.state === 'accepted').map(([k]) => k);
+  const software = Object.entries(cap.controls).filter(([,v]) => v.state === 'software').map(([k]) => k);
+  const parts = [`${cap.identity.name} · fw ${cap.identity.firmware ?? '—'}`];
+  parts.push(accepted.length ? `accepted: ${accepted.join(', ')} at ${cap.speed.acceptedCeiling} mm/s` : 'no accepted controls yet');
+  if (software.length) parts.push(`software-only: ${software.join(', ')}`);
+  if (cap.attacks.length) parts.push(`attacks (not implemented): ${cap.attacks.map(a => a.name).join(', ')}`);
+  return parts.join(' · ');
+}
 import {api, channel} from './net.mjs';
 import {Recorder} from './trace.mjs';
 import {RoundSession, ROUND_MODES, STORY_MISSIONS} from './session.mjs';
@@ -158,7 +169,8 @@ function addCard(driver) {
   }
   browserControls.append(fireRow);
   const left = el('span'), right = el('span'), weaponsBox = el('div', {className: 'weapons'});
-  for (const node of [locationReference, weaponsBox, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison]) node.className += ' advanced-only';
+  const capabilities = el('p', {className: 'note capabilities-card'});
+  for (const node of [locationReference, weaponsBox, capabilities, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison]) node.className += ' advanced-only';
   const card = el('div', {className: 'car'},
     el('div', {className: 'top'}, name, tag, code, remove),
     pairing, connection, el('div', {className: 'grid'}, el('label', {className:'field',textContent:'Car model'}, model), el('label', {className:'field advanced-only',textContent:'Who drives'}, control)), modelNote,
@@ -166,7 +178,7 @@ function addCard(driver) {
     el('div', {className:'student-driver-actions student-only'}, screen, phone), phoneStatus,
     el('label', {className: 'field advanced-only', textContent: 'Battle alliance'}, crew),
     el('div', {className: 'bar advanced-only'}, energy), el('div', {className: 'bar speed advanced-only'}, speed),
-    el('div', {className: 'meta'}, left, right), locationReference, weaponsBox, recover, task, browserControls, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison, seatBox);
+    el('div', {className: 'meta'}, left, right), locationReference, weaponsBox, capabilities, recover, task, browserControls, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison, seatBox);
   let makingSeat = false, seatRequest = 0;
   const cancelSeat = () => { seatRequest++; seatBox.hidden = true; };
   const showSeat = async (toggle = false) => {
@@ -211,7 +223,7 @@ function addCard(driver) {
   };
   remove.onclick = async () => { if (session.status === 'running' || session.status === 'paused' || countdown) halt('Car disconnected'); releasePad(driver, true); if (room) api('/rooms/' + room.room + '/seats', {method: 'POST', key: room.hostKey, body: {car: driver.id, remove: true}}).catch(() => {}); if (driver.sim) world.removeCar(driver.sim); await game.removeCar(driver); card.remove(); cards.delete(driver); refresh(); };
   recorder.add(driver);
-  $('cars').append(card); cards.set(driver, {card, model, modelNote, pairing, color, colorStatus, screen, phone, phoneStatus, energy, speed, left, right, locationReference, weaponsBox, control, name, connection, seatBox, seatLink, cancelSeat, recover, browserControls, throttle, leftButton, rightButton, fireRow, task, cancellationComparison, forwardBaseline});
+  $('cars').append(card); cards.set(driver, {card, model, modelNote, pairing, color, colorStatus, screen, phone, phoneStatus, energy, speed, left, right, locationReference, weaponsBox, capabilities, control, name, connection, seatBox, seatLink, cancelSeat, recover, browserControls, throttle, leftButton, rightButton, fireRow, task, cancellationComparison, forwardBaseline});
   refresh();
 }
 
@@ -821,6 +833,7 @@ function refresh(snapshot = game.snapshot()) {
       return chip;
     });
     ui.weaponsBox.replaceChildren(...chips);
+    if (ui.capabilities) ui.capabilities.textContent = capabilitySummary(game.capabilities(driver, isStudent() ? 'student' : 'advanced'));
   }
   const round = session.view();
   const taskMode = round.mode === 'precision' || !!round.mission;

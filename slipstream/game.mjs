@@ -2,6 +2,7 @@
 import {Car, LANE_STEP} from './car.mjs';
 import {Pieces, Track, TrackMapper, traversal, trackFromPlan, LANE_LIMIT, POSITION_MAX_AGE_MS} from './track.mjs';
 import {Battle, Bot, loadout, trackGeometry, curveSpeedCeiling} from './battle.mjs';
+import {carCapabilities} from './capabilities.mjs';
 
 export const MAX_CARS = 4;
 export const TEAM_COLORS = [[0, 1, 0], [0, 0.4, 1], [1, 0.5, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0], [1, 1, 1], [1, 0, 0.3]];
@@ -18,6 +19,7 @@ export class Game {
     this.phase = 'garage'; this.halted = false; this.pitReason = null; this.topSpeed = 700; this.scanSpeed = 450; this.nextId = 1;
   }
   modelName(model) { return this.vehicles.models[String(model)]?.name ?? 'Unknown'; }
+  capabilities(driver, view = 'advanced') { const c = driver.car; return carCapabilities({model: c.model, name: c.name, version: c.version, vehicles: this.vehicles, weapons: this.weapons, view}); }
   addCar(transport, {name, model = 0, simulated = false, control = 'none', beforeStart} = {}) {
     // Missing model information stays unidentified (model 0, "Unknown"). It must
     // not silently inherit a specific physical car such as Groundshock (model 8),
