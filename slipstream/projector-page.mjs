@@ -25,17 +25,24 @@ function drawMap(grid) {
   track.setAttribute('cx', cx); track.setAttribute('cy', cy); track.setAttribute('rx', rx); track.setAttribute('ry', ry);
   track.setAttribute('class', 'map-track'); svg.append(track);
   grid.forEach((car, i) => {
-    const color = COLORS[i % COLORS.length];
-    const located = car.located && Number.isFinite(car.progress);
+    const color = car.color || COLORS[i % COLORS.length];
+    const off = car.offTrack || car.health === 'off-track';
+    const located = car.located && Number.isFinite(car.progress) && !off;
     const angle = (located ? car.progress : 0) * 2 * Math.PI - Math.PI / 2;
     const x = cx + rx * Math.cos(angle), y = cy + ry * Math.sin(angle);
-    const dot = document.createElementNS(SVGNS, 'circle');
-    dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', 11);
-    dot.setAttribute('fill', located ? color : '#555'); dot.setAttribute('class', 'map-car' + (car.health === 'off-track' ? ' map-off' : ''));
-    svg.append(dot);
+    // Original car glyph (a simple rounded wedge), tinted by the car's identification
+    // colour — the same colour shown on the physical car's LED, card and phone.
+    const g = document.createElementNS(SVGNS, 'g');
+    g.setAttribute('transform', `translate(${x} ${y}) rotate(${(car.direction === -1 ? angle - Math.PI : angle) * 180 / Math.PI + 90})`);
+    const body = document.createElementNS(SVGNS, 'path');
+    body.setAttribute('d', 'M 0 -14 L 9 10 Q 0 15 -9 10 Z');
+    body.setAttribute('fill', off ? '#555' : color);
+    body.setAttribute('class', 'map-car' + (off ? ' map-off' : '') + (car.wrongWay ? ' map-wrong' : ''));
+    g.append(body); svg.append(g);
     const label = document.createElementNS(SVGNS, 'text');
-    label.setAttribute('x', x); label.setAttribute('y', y - 16); label.setAttribute('text-anchor', 'middle');
-    label.setAttribute('class', 'map-label'); label.textContent = car.label || car.modelName || 'car';
+    label.setAttribute('x', x); label.setAttribute('y', y - 20); label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('class', 'map-label'); label.setAttribute('fill', off ? '#94a3b8' : color);
+    label.textContent = (car.label || car.modelName || 'car') + (car.wrongWay ? ' ⟲' : '') + (off ? ' ✕' : '');
     svg.append(label);
   });
   const map = $('map'); map.replaceChildren(svg);
@@ -45,10 +52,12 @@ function render(view) {
   const grid = view.grid || [];
   $('grid').replaceChildren(...(grid.length ? grid.map((c, i) => {
     const tr = document.createElement('tr');
-    const cells = [c.label || '—', c.modelName || ('model ' + (c.model ?? '?')), mmps(c.speed), lane(c.lane),
-      Number.isFinite(c.laps) ? c.laps : 0, volts(c.battery), HEALTH[c.health] || c.health];
-    cells.forEach((text, j) => { const td = document.createElement('td'); td.textContent = text; if (j === 0) td.style.color = COLORS[i % COLORS.length]; tr.append(td); });
-    if (c.health === 'off-track') tr.className = 'row-off';
+    const off = c.offTrack || c.health === 'off-track';
+    const state = off ? 'OFF TRACK' : c.wrongWay ? '⟲ wrong way' : HEALTH[c.health] || c.health;
+    const lapsText = (Number.isFinite(c.laps) ? c.laps : 0) + (Number.isFinite(c.lastLapMs) ? ' · last ' + (c.lastLapMs / 1000).toFixed(2) + 's' : '');
+    const cells = [c.label || '—', c.modelName || ('model ' + (c.model ?? '?')), mmps(c.speed), lane(c.lane), lapsText, volts(c.battery), state];
+    cells.forEach((text, j) => { const td = document.createElement('td'); td.textContent = text; if (j === 0) td.style.color = c.color || COLORS[i % COLORS.length]; tr.append(td); });
+    if (off) tr.className = 'row-off'; else if (c.wrongWay) tr.className = 'row-wrong';
     return tr;
   }) : [rowMessage('No cars reporting yet.')]));
   $('board').replaceChildren(...((view.leaderboard || []).length

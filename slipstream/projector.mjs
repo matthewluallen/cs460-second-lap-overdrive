@@ -14,7 +14,8 @@ export function carReport(car = {}) {
     model: car.model ?? null, modelName: car.modelName ?? null, firmware: car.firmware ?? null,
     speed: num(car.speed, 0), lane: num(car.lane), battery: num(car.battery),
     located: !!car.located, progress: num(car.progress), direction: num(car.direction),
-    laps: num(car.laps, 0), bestLapMs: num(car.bestLapMs),
+    laps: num(car.laps, 0), bestLapMs: num(car.bestLapMs), lastLapMs: num(car.lastLapMs),
+    offTrack: !!car.offTrack, wrongWay: !!car.wrongWay, color: typeof car.color === 'string' ? car.color : null,
     health: ['ok', 'stale', 'off-track', 'stopped'].includes(car.health) ? car.health : 'ok',
     activity: ['race', 'solo', 'testing', 'idle'].includes(car.activity) ? car.activity : 'testing',
     at: num(car.at, 0)

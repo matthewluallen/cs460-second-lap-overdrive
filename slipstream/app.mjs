@@ -422,11 +422,12 @@ function publishClassTelemetry() {
   for (const d of game.drivers) {
     if (!d.car.connected) continue;
     const s = snap.find(r => r.id === d.id) || {}, vr = rows.get(d.id) || {}, idc = carIdentity(d);
-    const health = s.safetyReason === 'Off track' ? 'off-track' : s.speed ? (s.located ? 'ok' : 'stale') : 'stopped';
+    const health = (vr.offTrack || s.safetyReason === 'Off track') ? 'off-track' : s.speed ? (s.located ? 'ok' : 'stale') : 'stopped';
     api('/class/' + classId + '/report', {method: 'POST', body: {
       carId: idc.key, label: idc.label, model: idc.model, modelName: idc.modelName, firmware: idc.firmware,
       speed: s.speed, lane: s.lateral, battery: s.millivolts, located: !!s.located,
-      progress: s.circuitProgress, direction: s.circuitDirection, laps: vr.laps, bestLapMs: vr.bestLapMs,
+      progress: s.circuitProgress, direction: s.circuitDirection, laps: vr.laps, bestLapMs: vr.bestLapMs, lastLapMs: vr.lastLapMs,
+      offTrack: !!vr.offTrack, wrongWay: !!vr.wrongWay, color: Array.isArray(s.color) ? colorHex(s.color) : null,
       health, activity, at: Date.now()}}).catch(() => {});
   }
 }
@@ -600,7 +601,9 @@ function showResults() {
     }
     const earned = view.badges?.some(b => b.driverId === row.id && b.id === 'full-lap') ? ' · Full circuit earned' : '';
     const winner = view.winnerIds.includes(row.id) && view.mode !== 'team' ? ' ★' : '';
-    return el('li', {}, el('strong', {textContent: label + winner}), el('span', {textContent: row.laps + ' laps · ' + (row.task ? row.score + ' pts · ' + row.task.completed + (row.task.total ? ' / ' + row.task.total + ' tasks' : ' gates') : view.mode === 'battle' ? row.score + ' pts' : lapText(row.bestLapMs)) + record + earned}));
+    const children = [el('strong', {textContent: label + winner}), el('span', {textContent: row.laps + ' laps · ' + (row.task ? row.score + ' pts · ' + row.task.completed + (row.task.total ? ' / ' + row.task.total + ' tasks' : ' gates') : view.mode === 'battle' ? row.score + ' pts' : lapText(row.bestLapMs)) + record + earned})];
+    if (row.lapTimes?.length) children.push(el('span', {className: 'note splits', textContent: 'Lap splits: ' + row.lapTimes.map((ms, i) => (i + 1) + ') ' + (ms / 1000).toFixed(2) + 's').join('  ')}));
+    return el('li', {}, ...children);
   }));
   // Record best laps into the classroom leaderboard, keyed by the physical car + driver.
   try {

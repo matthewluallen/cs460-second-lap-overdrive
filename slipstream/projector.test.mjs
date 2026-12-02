@@ -11,6 +11,14 @@ test('carReport keeps a compact, well-formed shape',()=>{
   assert.equal(bad.speed,0); assert.equal(bad.health,'ok');
 });
 
+test('carReport carries race-view flags (off-track, wrong-way, colour, last lap)',()=>{
+  const r=carReport({carId:'A',offTrack:true,wrongWay:true,color:'#38bdf8',lastLapMs:9500});
+  assert.equal(r.offTrack,true); assert.equal(r.wrongWay,true);
+  assert.equal(r.color,'#38bdf8'); assert.equal(r.lastLapMs,9500);
+  const d=carReport({carId:'B'});
+  assert.equal(d.offTrack,false); assert.equal(d.wrongWay,false); assert.equal(d.color,null); assert.equal(d.lastLapMs,null);
+});
+
 test('mergeReport is newest-wins per car',()=>{
   let b=mergeReport([], carReport({carId:'A',speed:100,at:1}), 1000);
   b=mergeReport(b, carReport({carId:'B',speed:200,at:1}), 1000);

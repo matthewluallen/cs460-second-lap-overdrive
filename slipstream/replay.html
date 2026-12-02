@@ -8,10 +8,11 @@
 </head>
 <body class="replay" data-view="advanced">
 <header class="replay-head">
-  <h1>Slipstream · Trace replay</h1>
-  <label class="field">Open a saved trace <input id="file" type="file" accept="application/json,.json"></label>
-  <span id="status" class="note">Pick a trace file saved from a session.</span>
+  <h1>Slipstream · Replay</h1>
+  <label class="field">Open a saved trace or race <input id="file" type="file" accept="application/json,.json"></label>
+  <span id="status" class="note">Open a car trace, or a saved race board (slipstream-class-session) to replay the whole field.</span>
 </header>
+<section id="raceMap" class="projector-map" hidden><h2>Race</h2><div id="map"></div></section>
 <p id="meta" class="note"></p>
 <div class="replay-controls row">
   <button id="play" disabled>Play</button>

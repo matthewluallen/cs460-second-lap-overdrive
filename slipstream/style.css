@@ -200,3 +200,5 @@ body.projector { max-width: none; padding: 1.5rem 2rem; }
 .projector-grid .row-off td { color: #ef4444; }
 .projector-board ol { font-size: 1.5rem; line-height: 1.8; }
 @media (max-width: 900px) { .projector-main { grid-template-columns: 1fr; } }
+.map-wrong { stroke: #f59e0b; stroke-width: 3; }
+.projector-grid .row-wrong td { color: #f59e0b; }
