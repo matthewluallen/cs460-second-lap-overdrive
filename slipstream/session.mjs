@@ -51,10 +51,11 @@ export class RoundSession {
     this.goal = story ? drivers.length * story.goalPerCar * 3 : mode === 'team' ? Math.round(bounded(goal, 1, 100, drivers.length * 3)) : null;
     for (const row of drivers) this.roster.set(row.id, {
       id: row.id, name: row.name, control: row.control, computer: row.control === 'bot', connected: true,
-      laps: 0, hits: 0, assists: 0, losses: 0, score: 0, bestLapMs: null, lastLapMs: null,
+      laps: 0, hits: 0, assists: 0, losses: 0, score: 0, bestLapMs: null, lastLapMs: null, lapTimes: [],
       baseAssists: count(row.assists), baseKills: count(row.kills), baseDeaths: count(row.deaths), distance: 0,
       previous: position(row) ? row.circuitProgress : null,
       direction: position(row) ? row.circuitDirection : null, lapStarted: 0,
+      raceDirection: position(row) ? row.circuitDirection : null, offTrack: !position(row), wrongWay: false,
       speedLimit: bounded(speedLimit ?? row.speedCeiling, 100, 1400, 700), gateIndex: null,
       gates: 0, misses: 0, taskPoints: 0, taskPhase: 'scan', tasksCompleted: 0,
       deliveries: 0, scanMs: 0, carryDistance: 0
@@ -88,8 +89,15 @@ export class RoundSession {
       racer.hits += Math.max(0, kills - racer.baseKills);
       racer.losses += Math.max(0, deaths - racer.baseDeaths);
       racer.baseKills = kills; racer.baseDeaths = deaths;
-      if (!position(row)) { racer.previous = null; racer.distance = 0; }
+      // Off-track: position is unknown, so freeze progress and credit no laps until a
+      // fresh located reading. Wrong-way: once a race direction is set from the first
+      // located reading, flag travel against it (a display flag; a direction flip also
+      // resets the lap accumulator below so reversing never fabricates a lap).
+      racer.offTrack = !position(row);
+      if (!position(row)) { racer.previous = null; racer.distance = 0; racer.wrongWay = false; }
       else {
+        if (racer.raceDirection === null) racer.raceDirection = row.circuitDirection;
+        racer.wrongWay = row.circuitDirection !== racer.raceDirection;
         if (racer.previous === null || racer.direction !== row.circuitDirection) {
           racer.distance = 0; racer.lapStarted = this.elapsedMs;
         } else {
@@ -104,6 +112,7 @@ export class RoundSession {
             if (racer.distance >= 1 - 1e-9) {
               racer.laps++; racer.distance = Math.max(0, racer.distance - 1);
               racer.lastLapMs = this.elapsedMs - racer.lapStarted;
+              racer.lapTimes.push(racer.lastLapMs);
               racer.bestLapMs = racer.bestLapMs === null ? racer.lastLapMs : Math.min(racer.bestLapMs, racer.lastLapMs);
               racer.lapStarted = this.elapsedMs;
             }
@@ -201,8 +210,8 @@ export class RoundSession {
   }
   view() {
     const rows = [...this.roster.values()].map(racer => {
-      const {id, name, control, computer, connected, laps, hits, assists, losses, score, bestLapMs, lastLapMs, gates, misses, tasksCompleted} = racer;
-      return {id, name, control, computer, connected, laps, hits, assists, losses, score, bestLapMs, lastLapMs, gates, misses, tasksCompleted, task: this.#task(racer)};
+      const {id, name, control, computer, connected, laps, hits, assists, losses, score, bestLapMs, lastLapMs, lapTimes, offTrack, wrongWay, raceDirection, gates, misses, tasksCompleted} = racer;
+      return {id, name, control, computer, connected, laps, hits, assists, losses, score, bestLapMs, lastLapMs, lapTimes: lapTimes.slice(), offTrack: !!offTrack, wrongWay: !!wrongWay, raceDirection, gates, misses, tasksCompleted, task: this.#task(racer)};
     });
     rows.sort((a, b) => this.mode === 'solo'
       ? (a.bestLapMs ?? Infinity) - (b.bestLapMs ?? Infinity) || b.laps - a.laps || a.id - b.id
