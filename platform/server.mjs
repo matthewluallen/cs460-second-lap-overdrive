@@ -4,6 +4,7 @@ import {resolve, dirname, basename} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {Records} from '../bench/records.mjs';
 import {createRelay, newHostCode} from './slipstream-relay.mjs';
+import {createClassBoard} from '../slipstream/classboard.mjs';
 
 const require=createRequire(import.meta.url);
 const versions=Object.freeze({express:require('express/package.json').version});
@@ -95,6 +96,19 @@ export function createApp({instructorLiveDrive=false,slipstream=false,slipstream
   if(slipstream===true){
     const relay=createRelay({hostCode});
     app.locals.slipstreamRelay=relay;app.locals.slipstreamHostCode=hostCode;
+    // Class telemetry board: racers POST compact reports, the projector GETs the
+    // aggregated view. Declared before the relay mount so these specific routes win.
+    // In-memory, TTL-bounded; it never addresses a car and needs no host code.
+    const classBoard=createClassBoard();
+    app.locals.slipstreamClassBoard=classBoard;
+    app.post('/api/slipstream/class/:classId/report',(req,res)=>{
+      try{res.json(classBoard.report(req.params.classId,req.body));}
+      catch(error){res.status(400).json({error:String(error?.message??error)});}
+    });
+    app.get('/api/slipstream/class/:classId',(req,res)=>{
+      try{res.json(classBoard.view(req.params.classId));}
+      catch(error){res.status(400).json({error:String(error?.message??error)});}
+    });
     app.use('/api/slipstream',relay);
   }
 

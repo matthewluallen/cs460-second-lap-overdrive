@@ -405,6 +405,32 @@ function renderClassroom() {
     ? board.map(r => el('li', {textContent: '#' + r.rank + '  ' + (r.label || r.modelName || 'car') + '  ·  ' + r.bestLapS.toFixed(2) + ' s' + (r.label && r.modelName ? ' (' + r.modelName + ')' : '')}))
     : [el('li', {textContent: 'No laps recorded yet.'})]));
 }
+// Publish each connected car's compact telemetry to the shared class board so the
+// projector can show every car live. Off unless a valid class code is set.
+const CLASS_CODE_KEY = 'slipstream.classCode';
+if ($('classCode')) {
+  try { $('classCode').value = localStorage.getItem(CLASS_CODE_KEY) || ''; } catch {}
+  $('classCode').oninput = () => { try { localStorage.setItem(CLASS_CODE_KEY, $('classCode').value.trim()); } catch {} };
+}
+function publishClassTelemetry() {
+  const classId = ($('classCode') && $('classCode').value || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(classId)) return;
+  let snap, view;
+  try { snap = scoringSnapshot(); view = session.view(); } catch { return; }
+  const rows = new Map(view.rows.map(r => [r.id, r]));
+  const activity = view.status === 'running' ? (view.mode === 'race' ? 'race' : view.mode === 'solo' ? 'solo' : 'testing') : 'testing';
+  for (const d of game.drivers) {
+    if (!d.car.connected) continue;
+    const s = snap.find(r => r.id === d.id) || {}, vr = rows.get(d.id) || {}, idc = carIdentity(d);
+    const health = s.safetyReason === 'Off track' ? 'off-track' : s.speed ? (s.located ? 'ok' : 'stale') : 'stopped';
+    api('/class/' + classId + '/report', {method: 'POST', body: {
+      carId: idc.key, label: idc.label, model: idc.model, modelName: idc.modelName, firmware: idc.firmware,
+      speed: s.speed, lane: s.lateral, battery: s.millivolts, located: !!s.located,
+      progress: s.circuitProgress, direction: s.circuitDirection, laps: vr.laps, bestLapMs: vr.bestLapMs,
+      health, activity, at: Date.now()}}).catch(() => {});
+  }
+}
+setInterval(publishClassTelemetry, 1500);
 game.onTrack = track => {
   if(scanAttempt?.stage==='scanning'){sampleScanCounts();scanAttempt.stage='complete';scanAttempt.pieces=track.count;}
   if (!game.drivers.every(d => d.car.simulated)) try { localStorage.setItem(SAVED, JSON.stringify(track.toJSON())); } catch {}

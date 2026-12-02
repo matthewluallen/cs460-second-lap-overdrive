@@ -182,3 +182,21 @@ body[data-view="student"] .pit-panel button{margin:4px 0;max-width:100%;white-sp
 .student-lab-challenge{padding:12px 14px;background:#203b35;border-left:2px solid #a8dba2;border-radius:0 8px 8px 0;color:#d7eddd!important}
 @media(max-width:1050px){.student-intro ol{gap:15px}.student-intro{align-items:start}.student-intro h2{max-width:390px}body[data-view="student"] main{grid-template-columns:300px minmax(0,1fr);gap:14px;padding:0 18px 24px}.student-intro{padding:24px 20px}.student-lab{padding:20px}body[data-view="student"] #garage{padding:16px}body[data-view="student"] #circuitViewport{height:380px}}
 @media(max-width:760px){body[data-view="student"] header{gap:9px;padding:12px 16px}body[data-view="student"] header .brand{flex:1}body[data-view="student"] header h1{font-size:13px}body[data-view="student"] header .chip{display:none}body[data-view="student"] header .actions{width:100%;display:flex;margin:0;gap:9px}body[data-view="student"] .actions button{flex:1;min-height:44px}.student-intro{padding:22px 18px;display:block}.student-intro ol{margin-top:22px;justify-content:space-between;gap:10px}.student-intro li{font-size:11px}.student-intro h2{max-width:none;font-size:26px}.student-intro p{font-size:12px}body[data-view="student"] main{display:flex;flex-direction:column;gap:16px;padding:0 12px 20px}body[data-view="student"] #garage,body[data-view="student"] #stage,.student-lab{width:100%;order:0}body[data-view="student"] #stage{height:auto;min-height:0}body[data-view="student"] #circuitViewport{height:340px}body[data-view="student"] .stage-heading{padding:20px 18px 8px}body[data-view="student"] .view-toolbar{padding-inline:14px}body[data-view="student"] .stage-heading .chip{display:block;font-size:8px}.student-lab{padding:20px}body[data-view="student"] .student-driver-actions button{font-size:14px}}
+
+/* Projector / spectator view */
+body.projector { max-width: none; padding: 1.5rem 2rem; }
+.projector-head { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+.projector-head h1 { margin: 0; }
+.projector-main { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; margin-top: 1rem; }
+.projector-map { grid-column: 1 / -1; }
+.map-svg { width: 100%; height: auto; }
+.map-track { fill: none; stroke: #334155; stroke-width: 10; }
+.map-car { stroke: #0b1220; stroke-width: 2; }
+.map-off { stroke: #ef4444; stroke-width: 4; }
+.map-label { fill: #e2e8f0; font-size: 18px; font-weight: 600; }
+.projector-grid table { width: 100%; border-collapse: collapse; font-size: 1.4rem; }
+.projector-grid th, .projector-grid td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #1e293b; }
+.projector-grid td:first-child { font-weight: 700; }
+.projector-grid .row-off td { color: #ef4444; }
+.projector-board ol { font-size: 1.5rem; line-height: 1.8; }
+@media (max-width: 900px) { .projector-main { grid-template-columns: 1fr; } }
