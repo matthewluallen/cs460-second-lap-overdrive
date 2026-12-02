@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 const CLASS_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const SVGNS = 'http://www.w3.org/2000/svg';
 const params = new URLSearchParams(location.search);
-$('code').value = params.get('class') || (() => { try { return localStorage.getItem('slipstream.classCode') || ''; } catch { return ''; } })();
+$('code').value = params.get('class') || (() => { try { const v = localStorage.getItem('slipstream.classCode'); return v === null || v === undefined ? 'cs460' : v; } catch { return 'cs460'; } })();
 $('code').oninput = () => { try { localStorage.setItem('slipstream.classCode', $('code').value.trim()); } catch {} tick(); };
 
 const COLORS = ['#38bdf8', '#f59e0b', '#34d399', '#f472b6', '#a78bfa', '#f87171', '#facc15', '#22d3ee'];

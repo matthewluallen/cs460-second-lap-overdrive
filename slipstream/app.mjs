@@ -410,9 +410,10 @@ function renderClassroom() {
 }
 // Publish each connected car's compact telemetry to the shared class board so the
 // projector can show every car live. Off unless a valid class code is set.
-const CLASS_CODE_KEY = 'slipstream.classCode';
+const CLASS_CODE_KEY = 'slipstream.classCode', DEFAULT_CLASS_CODE = 'cs460';
 if ($('classCode')) {
-  try { $('classCode').value = localStorage.getItem(CLASS_CODE_KEY) || ''; } catch {}
+  let saved = ''; try { saved = localStorage.getItem(CLASS_CODE_KEY); } catch {}
+  $('classCode').value = saved === null || saved === undefined ? DEFAULT_CLASS_CODE : saved; // default on first load; a deliberate blank is kept
   $('classCode').oninput = () => { try { localStorage.setItem(CLASS_CODE_KEY, $('classCode').value.trim()); } catch {} };
 }
 function publishClassTelemetry() {
