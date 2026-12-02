@@ -6,6 +6,7 @@ import {SimWorld, LAYOUTS} from './sim.mjs';
 import {chooseCar, bluetoothAvailable} from './ble.mjs';
 import {Renderer} from './render.mjs';
 import {WEAPON_LABEL} from './battle.mjs';
+import {humanLaneTarget} from './car.mjs';
 import {api, channel} from './net.mjs';
 import {Recorder} from './trace.mjs';
 import {RoundSession, ROUND_MODES, STORY_MISSIONS} from './session.mjs';
@@ -570,14 +571,14 @@ function readControls(dt) {
         d.gamepadArmed = neutral; d.armed = neutral; continue;
       }
       input.throttle = (pad.buttons[7]?.value ?? 0) > .05 ? pad.buttons[7].value : 0;
-      input.lane = -(Math.abs(pad.axes[0]) > 0.12 ? pad.axes[0] : 0) * 67.5;
+      input.lane = humanLaneTarget(pad.axes[0], d.humanLane); d.humanLane = input.lane;
       input.attack = !!pad.buttons[0]?.pressed; input.support = !!pad.buttons[1]?.pressed; input.special = !!pad.buttons[3]?.pressed;
     } else if (d.control === 'phone') {
       const pad = d.pad, fresh = pad && performance.now() - pad.seen < 700;
       if (!fresh) { d.armed = false; if(pad) pad.armed = false; }
       // Dead-man: a phone that stops sending (locked, out of range) stops its car.
       input.throttle = fresh ? pad.throttle : 0; input.attack = fresh && pad.attack; input.support = fresh && pad.support; input.special = fresh && pad.special;
-      if (fresh) input.lane = -pad.steer * 67.5;
+      if (fresh) { input.lane = humanLaneTarget(pad.steer, d.humanLane); d.humanLane = input.lane; }
     } else if (d.control === 'none') { input.throttle = 0; input.attack = input.support = input.special = false; d.level = 0; }
     if (d.control !== 'bot' && !d.armed) {
       if (d.control !== 'phone' && input.throttle === 0 && !input.attack && !input.support && !input.special) d.armed = true;

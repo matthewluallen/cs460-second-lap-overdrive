@@ -11,6 +11,24 @@ const driveCommand = bytes => lateralCommand(bytes) || ([0x24,0x37].includes(byt
 
 export const LANE_STEP = 22.5;
 
+// Native fine-lane grid for the F&F track: 16 lanes at +/-4.5, +/-13.5 ... +/-67.5,
+// 9 mm apart, with no centre lane (see review/RELATIVE-LANE-CONTROLS.md).
+export const FINE_LANE_STEP = 9, FINE_LANE_MIN = 4.5, FINE_LANE_MAX = 67.5;
+
+// Map a continuous steering input (-1..1) from a phone tilt or gamepad stick to a
+// stable lane target. Returns null inside a centre dead zone (no steering command,
+// so the car holds its lane) and otherwise snaps to the nearest native fine lane
+// with hysteresis, so small wobble near a lane boundary does not flood the car
+// with lane-change commands. `previous` is the last target this helper returned.
+export function humanLaneTarget(steer, previous = null, {deadZone = 0.15, hysteresis = FINE_LANE_STEP * 0.75} = {}) {
+  const s = Number.isFinite(steer) ? Math.max(-1, Math.min(1, steer)) : 0;
+  if (Math.abs(s) < deadZone) return null;
+  const raw = -s * FINE_LANE_MAX;                 // same sign convention as the host mapping
+  if (Number.isFinite(previous) && Math.abs(raw - previous) < hysteresis) return previous;
+  const sign = raw < 0 ? -1 : 1, idx = Math.max(0, Math.min(7, Math.round((Math.abs(raw) - FINE_LANE_MIN) / FINE_LANE_STEP)));
+  return sign * (FINE_LANE_MIN + idx * FINE_LANE_STEP);
+}
+
 export class Car {
   constructor(transport, {name = 'Car', model = 0, color = [0, 1, 0], pieces, simulated = false, clock = () => performance.now(), writeTimeoutMs = 1000} = {}) {
     this.initializing = !!transport.initializationProfile; this.initializationStatus = this.initializing ? 'Connecting' : '';
