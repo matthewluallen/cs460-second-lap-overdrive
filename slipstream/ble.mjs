@@ -85,22 +85,27 @@ export const rankByRssi = entries => [...entries].sort((a, b) => (b.rssi ?? -999
 export async function scanCars(onUpdate) {
   if (!leScanSupported()) throw new Error('Live scanning needs Chrome or Edge with chrome://flags/#enable-experimental-web-platform-features enabled, then a restart.');
   const seen = new Map();
+  let raw = 0, other = 0;                       // raw = all adverts; other = non-Anki
   const handler = event => {
+    raw++;
     const data = event.manufacturerData?.get(MANUFACTURER_KEY);
     const uuids = event.uuids || [];
-    if (!data && !uuids.includes(UUIDS.service)) return;   // Anki cars only
-    const parsed = parseManufacturerData(data), prev = seen.get(event.device.id) || {};
-    seen.set(event.device.id, {
-      device: event.device, id: event.device.id,
-      name: (event.device.name || '').replace(/[^\x20-\x7e]/g, '').trim() || prev.name || '',
-      model: parsed?.model ?? prev.model ?? null,
-      identifier: parsed?.identifier ?? prev.identifier ?? null,
-      identifierHex: parsed?.identifierHex ?? prev.identifierHex ?? null,
-      raw: parsed?.raw ?? prev.raw ?? null,
-      rssi: typeof event.rssi === 'number' ? event.rssi : (prev.rssi ?? null),
-      at: Date.now()
-    });
-    onUpdate(rankByRssi([...seen.values()]));
+    const isAnki = !!data || uuids.includes(UUIDS.service);
+    if (isAnki) {
+      const parsed = parseManufacturerData(data), prev = seen.get(event.device.id) || {};
+      seen.set(event.device.id, {
+        device: event.device, id: event.device.id,
+        name: (event.device.name || '').replace(/[^\x20-\x7e]/g, '').trim() || prev.name || '',
+        model: parsed?.model ?? prev.model ?? null,
+        identifier: parsed?.identifier ?? prev.identifier ?? null,
+        identifierHex: parsed?.identifierHex ?? prev.identifierHex ?? null,
+        raw: parsed?.raw ?? prev.raw ?? null,
+        rssi: typeof event.rssi === 'number' ? event.rssi : (prev.rssi ?? null),
+        at: Date.now()
+      });
+    } else { other++; }
+    // Report the car list plus a diagnostic count so a quiet scan is visible.
+    onUpdate(rankByRssi([...seen.values()]), {raw, other, cars: seen.size});
   };
   navigator.bluetooth.addEventListener('advertisementreceived', handler);
   let scan;

@@ -373,10 +373,18 @@ function openScanner(onConnected) {
     list, status, close);
   const overlay = el('section', {className: 'kiosk scanner-overlay', 'aria-label': 'Find your car'}, card);
   document.body.append(overlay);
-  const teardown = () => { cancelled = true; handle?.stop?.(); overlay.remove(); scannerOpen = false; };
+  let gotAny = false;
+  const quietTimer = setTimeout(() => { if (!gotAny) { status.textContent = 'No Bluetooth advertisements are reaching the page. On macOS this can happen even with the flag on. Reload and retry, or use Connect car and confirm by the LED.'; status.classList.add('bad'); } }, 7000);
+  const teardown = () => { cancelled = true; clearTimeout(quietTimer); handle?.stop?.(); overlay.remove(); scannerOpen = false; };
   close.onclick = teardown;
-  const render = entries => {
-    status.textContent = entries.length ? 'Closest car is at the top. Pick yours up to make its bar jump, then tap it.' : 'Scanning… power on your car and hold it against the laptop.';
+  const render = (entries, diag) => {
+    if (diag && diag.raw > 0) gotAny = true;
+    const seen = diag ? ' · ' + diag.raw + ' signals seen' + (diag.other ? ', ' + diag.other + ' non-car' : '') : '';
+    status.textContent = entries.length
+      ? 'Closest car is at the top. Pick yours up to make its bar jump, then tap it.' + seen
+      : (diag && diag.raw > 0
+          ? 'Seeing Bluetooth signals but no Anki car yet — make sure a car is powered on and within a few inches.' + seen
+          : 'Scanning… power on your car and hold it against the laptop.' + seen);
     list.replaceChildren(...entries.map(entry => {
       const already = game.drivers.some(d => d.car.connected && d.car.transport?.id === entry.id);
       const badge = el('div', {className: 'car-badge'}); renderBadge(badge, entry.model ?? 0, entry.name, null);
