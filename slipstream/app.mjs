@@ -8,6 +8,22 @@ import {Renderer} from './render.mjs';
 import {WEAPON_LABEL} from './battle.mjs';
 import {humanLaneTarget} from './car.mjs';
 import {carIdentity, boardKey, buildLeaderboard, makeTestEntry, validateTestEntry, summarizeTestLog, TEST_STAGES, OUTCOMES} from './classroom.mjs';
+import {carBadge} from './carbadge.mjs';
+
+const BADGE_NS = 'http://www.w3.org/2000/svg';
+// Model-agnostic identity badge: a colour-tinted car/truck glyph + driver name + model,
+// for ANY car type (every model, an unidentified car, or an unknown model number).
+function renderBadge(container, model, name, color) {
+  if (!container) return;
+  const b = carBadge(model, {name, color, vehicles});
+  const svg = document.createElementNS(BADGE_NS, 'svg');
+  svg.setAttribute('viewBox', '-16 -18 32 36'); svg.setAttribute('class', 'badge-glyph');
+  const path = document.createElementNS(BADGE_NS, 'path');
+  path.setAttribute('d', b.path); path.setAttribute('fill', b.color || '#8a8f98');
+  svg.append(path);
+  const label = el('span', {className: 'badge-label'}, el('b', {textContent: b.label}), el('span', {className: 'note', textContent: ' · ' + b.modelName}));
+  container.replaceChildren(svg, label);
+}
 // Stable per-browser id so simulator / no-Bluetooth-id cars stay distinct across
 // students on the shared class board (real cars use their unique Bluetooth id).
 const CLIENT_ID = (() => { try { let v = localStorage.getItem('slipstream.clientId'); if (!v) { v = 'c' + Math.random().toString(36).slice(2, 10); localStorage.setItem('slipstream.clientId', v); } return v; } catch { return 'c' + Math.random().toString(36).slice(2, 10); } })();
@@ -196,8 +212,10 @@ function addCard(driver) {
   const capabilities = el('p', {className: 'note capabilities-card'});
   const ceilingField = el('label', {className:'field advanced-only', textContent:'This car max speed (blank = global)'}, carCeiling);
   for (const node of [locationReference, weaponsBox, capabilities, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison]) node.className += ' advanced-only';
+  const badge = el('div', {className: 'car-badge'});
   const card = el('div', {className: 'car'},
     el('div', {className: 'top'}, name, tag, code, remove),
+    badge,
     el('label', {className:'field', textContent:'Driver (who is this car?)'}, studentName), ceilingField,
     pairing, connection, el('div', {className: 'grid'}, el('label', {className:'field',textContent:'Car model'}, model), el('label', {className:'field advanced-only',textContent:'Who drives'}, control)), modelNote,
     el('label', {className:'field',textContent:'Your car’s LED color'}, color), colorStatus,
@@ -249,7 +267,7 @@ function addCard(driver) {
   };
   remove.onclick = async () => { if (session.status === 'running' || session.status === 'paused' || countdown) halt('Car disconnected'); releasePad(driver, true); if (room) api('/rooms/' + room.room + '/seats', {method: 'POST', key: room.hostKey, body: {car: driver.id, remove: true}}).catch(() => {}); if (driver.sim) world.removeCar(driver.sim); await game.removeCar(driver); card.remove(); cards.delete(driver); refresh(); };
   recorder.add(driver);
-  $('cars').append(card); cards.set(driver, {card, model, modelNote, pairing, color, colorStatus, screen, phone, phoneStatus, energy, speed, left, right, locationReference, weaponsBox, capabilities, control, name, studentName, connection, seatBox, seatLink, cancelSeat, recover, browserControls, throttle, leftButton, rightButton, fireRow, task, cancellationComparison, forwardBaseline});
+  $('cars').append(card); cards.set(driver, {card, badge, model, modelNote, pairing, color, colorStatus, screen, phone, phoneStatus, energy, speed, left, right, locationReference, weaponsBox, capabilities, control, name, studentName, connection, seatBox, seatLink, cancelSeat, recover, browserControls, throttle, leftButton, rightButton, fireRow, task, cancellationComparison, forwardBaseline});
   renderClassroom();
   refresh();
 }
@@ -944,6 +962,7 @@ function refresh(snapshot = game.snapshot()) {
     });
     ui.weaponsBox.replaceChildren(...chips);
     if (ui.capabilities) ui.capabilities.textContent = capabilitySummary(game.capabilities(driver, isStudent() ? 'student' : 'advanced'));
+    renderBadge(ui.badge, driver.car.model, driver.studentLabel, Array.isArray(s.color) ? colorHex(s.color) : null);
   }
   const round = session.view();
   const taskMode = round.mode === 'precision' || !!round.mission;

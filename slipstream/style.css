@@ -202,3 +202,6 @@ body.projector { max-width: none; padding: 1.5rem 2rem; }
 @media (max-width: 900px) { .projector-main { grid-template-columns: 1fr; } }
 .map-wrong { stroke: #f59e0b; stroke-width: 3; }
 .projector-grid .row-wrong td { color: #f59e0b; }
+.car-badge { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
+.badge-glyph { width: 28px; height: 32px; flex: none; }
+.badge-label b { font-size: 1.05rem; }
