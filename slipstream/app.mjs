@@ -1180,7 +1180,13 @@ function mountKiosk() {
     if (K.color && refs?.color) { refs.color.value = K.color; refs.color.onchange(); }
     return true;
   }
-  function finish(msg) { exit(); refresh(); log(msg); }
+  function finish(msg) {
+    exit();
+    // Strip the page to the essentials for a just-onboarded student: scan, start,
+    // throttle/steer, STOP, map. (See body[data-kiosk-drive] rules in style.css.)
+    document.body.dataset.kioskDrive = '1';
+    refresh(); log(msg);
+  }
 
   $('kioskConnect').onclick = async () => {
     $('kioskStatus').textContent = 'Opening the Bluetooth picker…';

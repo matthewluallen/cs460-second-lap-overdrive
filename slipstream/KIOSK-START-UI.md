@@ -59,6 +59,19 @@ Gated off without `?kiosk=1`, so existing `host.test.mjs` coverage is
 unaffected (123 pass). Full slipstream suite 599 pass; platform 55 pass,
 including the asset-graph guard (no new modules to allowlist).
 
+## Post-kiosk drive mode
+
+Once the lobby hands off (a car connected or a practice car added), the page
+enters a stripped-down **drive mode** (`body[data-kiosk-drive="1"]`, styles in
+`style.css`). It hides everything a just-onboarded student doesn't need —
+connection settings, the circuit builder, the phone-setup copy, the whole
+right-hand side panel (grid, classroom data, live checks), the student intro, the
+challenge panel, the workspace switch and the add-car/simulate buttons — and
+collapses the layout to a single column: a slimmed car card with big
+throttle/left/right, the scan control, Start driving, STOP, and the map. `#connect`
+stays available so a dropped car can reconnect. Tapping **Skip** in the lobby
+leaves drive mode off and shows the normal page.
+
 ## Not the default yet
 
 While the class is live it stays opt-in. Making it the student default (serving

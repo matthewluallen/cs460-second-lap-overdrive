@@ -229,3 +229,33 @@ body.projector { max-width: none; padding: 1.5rem 2rem; }
 .kiosk-summary{display:flex;align-items:center;gap:.8rem;padding:.8rem;border:1px solid var(--line);border-radius:.7rem;margin-bottom:1rem}
 .kiosk-summary .car-badge{margin:0}
 .kiosk-status{min-height:1.3rem;margin:.9rem 0 0;color:var(--warn);text-align:center}
+
+/* Post-kiosk drive mode: strip the page to the essentials a just-onboarded
+   student needs — scan, start, throttle/steer, STOP, and the map. Only active
+   after the ?kiosk=1 lobby hands off (body[data-kiosk-drive="1"]). */
+body[data-kiosk-drive="1"] #studentIntro,
+body[data-kiosk-drive="1"] .connection-settings,
+body[data-kiosk-drive="1"] #planBuilder,
+body[data-kiosk-drive="1"] #demo,
+body[data-kiosk-drive="1"] #remotePlayers .note,
+body[data-kiosk-drive="1"] #side,
+body[data-kiosk-drive="1"] #telemetryResize,
+body[data-kiosk-drive="1"] #garageResize,
+body[data-kiosk-drive="1"] #studentLab,
+body[data-kiosk-drive="1"] .challenge-panel,
+body[data-kiosk-drive="1"] .workspace-switch,
+body[data-kiosk-drive="1"] .scan-setup .field,
+body[data-kiosk-drive="1"] #garage > .section-heading,
+body[data-kiosk-drive="1"] #addSim { display: none !important; }
+/* Keep #connect available so a dropped car can reconnect. */
+body[data-kiosk-drive="1"] #connect { width: 100%; }
+/* One column: car + scan + map, nothing to the side. */
+body[data-kiosk-drive="1"] main { grid-template-columns: minmax(260px,340px) 1fr !important; }
+body[data-kiosk-drive="1"] #garage { border-right: 1px solid var(--line); }
+/* Make the drive controls big and thumb-friendly. */
+body[data-kiosk-drive="1"] .browser-controls .row button { font-size: 1.2rem; padding: 1rem; }
+body[data-kiosk-drive="1"] input[type=range].car-color { } /* keep color input */
+body[data-kiosk-drive="1"] #stop { font-size: 1.15rem; padding: .7rem 1.2rem; }
+body[data-kiosk-drive="1"] #resume { font-size: 1.15rem; padding: .7rem 1.2rem; }
+body[data-kiosk-drive="1"] .scan-setup h2 .step-number,
+body[data-kiosk-drive="1"] .scan-setup { font-size: 1rem; }
