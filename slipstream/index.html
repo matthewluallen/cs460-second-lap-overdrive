@@ -8,6 +8,39 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="student">
+<section id="kiosk" class="kiosk" hidden aria-label="Get started">
+  <div class="kiosk-card">
+    <button id="kioskExit" class="kiosk-exit" title="Skip setup">Skip</button>
+    <div class="kiosk-step" data-step="name">
+      <p class="kiosk-eyebrow">SLIPSTREAM</p>
+      <h1>Let's get you driving</h1>
+      <label class="kiosk-field">Your name
+        <input id="kioskName" maxlength="32" autocomplete="off" placeholder="e.g. Alex">
+      </label>
+      <button id="kioskNameNext" class="kiosk-primary">Continue</button>
+    </div>
+    <div class="kiosk-step" data-step="car" hidden>
+      <h1>Pick your car</h1>
+      <p class="kiosk-sub">Choose the model that matches the car in your hand. Not sure? Pick <b>Unidentified</b> — you can change it later.</p>
+      <div id="kioskCars" class="kiosk-cars" role="list"></div>
+      <button id="kioskCarBack" class="kiosk-ghost">Back</button>
+    </div>
+    <div class="kiosk-step" data-step="color" hidden>
+      <h1>Your color</h1>
+      <p class="kiosk-sub">This marks your car on the leaderboard and projector.</p>
+      <div id="kioskColors" class="kiosk-colors" role="list"></div>
+      <div class="kiosk-row"><button id="kioskColorBack" class="kiosk-ghost">Back</button><button id="kioskColorNext" class="kiosk-primary">Continue</button></div>
+    </div>
+    <div class="kiosk-step" data-step="connect" hidden>
+      <h1>Connect your car</h1>
+      <div id="kioskSummary" class="kiosk-summary"></div>
+      <p class="kiosk-sub">Turn your car on and place it on the track, then connect. Bluetooth works in Chrome or Edge on this laptop.</p>
+      <button id="kioskConnect" class="kiosk-primary kiosk-big">Connect my car</button>
+      <button id="kioskSim" class="kiosk-ghost">Use a practice car instead</button>
+      <p id="kioskStatus" class="kiosk-status" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
 <header>
   <div class="brand"><span class="mark"></span><h1>SLIPSTREAM <small>connect. explore. drive.</small></h1></div>
   <div class="workspace-switch" role="group" aria-label="Workspace"><button id="studentView" aria-pressed="true">Student</button><button id="advancedView" aria-pressed="false">Advanced</button></div>

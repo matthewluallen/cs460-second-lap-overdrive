@@ -1113,3 +1113,80 @@ for (const [id, variable, start, sign] of [['garageResize','--garage-width',280,
   handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = () => { drag=null; };
   handle.onkeydown = e => { if(['ArrowLeft','ArrowRight','Home'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); resize(e.key==='Home'?start:width+(e.key==='ArrowRight'?20:-20)*sign); } };
 }
+
+// Kiosk start flow — opt-in via ?kiosk=1 so the live class page is unaffected.
+// Collects name, car type (any model), and color, then reuses the proven connect
+// (or practice-car) path and hands off to the normal scan/drive UI.
+if ((() => { try { return /[?&]kiosk=1\b/.test(location.search || ''); } catch { return false; } })() && $('kiosk')) mountKiosk();
+function mountKiosk() {
+  const K = {name: '', model: null, color: null};
+  const root = $('kiosk');
+  root.hidden = false;
+  const show = step => { for (const el of root.querySelectorAll('.kiosk-step')) el.hidden = el.dataset.step !== step; };
+  const exit = () => { root.hidden = true; };
+  $('kioskExit').onclick = exit;
+
+  show('name');
+  setTimeout(() => $('kioskName').focus(), 50);
+  $('kioskName').onkeydown = e => { if (e.key === 'Enter') $('kioskNameNext').onclick(); };
+  $('kioskNameNext').onclick = () => { K.name = $('kioskName').value.trim(); buildCars(); show('car'); };
+
+  function buildCars() {
+    const opts = [['0', 'Unidentified'], ...MODELS.map(([id, m]) => [id, m.name])];
+    $('kioskCars').replaceChildren(...opts.map(([id, nm]) => {
+      const btn = el('button', {className: 'kiosk-car', role: 'listitem'});
+      renderBadge(btn, Number(id), null, K.color);
+      btn.onclick = () => { K.model = Number(id); buildColors(); show('color'); };
+      return btn;
+    }));
+  }
+  $('kioskCarBack').onclick = () => show('name');
+
+  function buildColors() {
+    $('kioskColors').replaceChildren(...TEAM_COLORS.map(c => {
+      const hex = colorHex(c);
+      const sw = el('button', {className: 'kiosk-swatch', role: 'listitem', title: hex});
+      sw.style.background = hex;
+      if (!K.color) K.color = hex;
+      if (K.color === hex) sw.classList.add('sel');
+      sw.onclick = () => { K.color = hex; for (const s of $('kioskColors').children) s.classList.toggle('sel', s === sw); };
+      return sw;
+    }));
+  }
+  $('kioskColorBack').onclick = () => show('car');
+  $('kioskColorNext').onclick = () => { buildSummary(); show('connect'); };
+
+  function buildSummary() {
+    renderBadge($('kioskSummary'), K.model ?? 0, K.name, K.color);
+    if (!bluetoothAvailable()) { $('kioskStatus').textContent = 'This browser has no Bluetooth. Use desktop Chrome or Edge, or start a practice car below.'; $('kioskConnect').disabled = true; }
+  }
+
+  function applyChoices() {
+    const driver = game.drivers[game.drivers.length - 1];
+    if (!driver) return false;
+    const refs = cards.get(driver);
+    if (K.model != null && refs?.model) { refs.model.value = String(K.model); refs.model.onchange(); }
+    if (K.name && refs?.studentName) { refs.studentName.value = K.name; refs.studentName.oninput(); }
+    if (K.color && refs?.color) { refs.color.value = K.color; refs.color.onchange(); }
+    return true;
+  }
+  function finish(msg) { exit(); refresh(); log(msg); }
+
+  $('kioskConnect').onclick = async () => {
+    $('kioskStatus').textContent = 'Opening the Bluetooth picker…';
+    const before = game.drivers.length;
+    try {
+      await $('connect').onclick(new Event('click'));
+      if (game.drivers.length <= before) { $('kioskStatus').textContent = 'No car connected. Try again, or use a practice car.'; return; }
+      applyChoices();
+      finish('Welcome, ' + (K.name || 'driver') + '! Now scan the track, then Start driving.');
+    } catch (e) { $('kioskStatus').textContent = e?.message || 'Could not connect. Try again or use a practice car.'; }
+  };
+  $('kioskSim').onclick = () => {
+    const before = game.drivers.length;
+    $('addSim').onclick();
+    if (game.drivers.length <= before) { $('kioskStatus').textContent = 'Could not add a practice car.'; return; }
+    applyChoices();
+    finish('Practice car ready for ' + (K.name || 'driver') + '. Scan the track, then Start driving.');
+  };
+}

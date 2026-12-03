@@ -205,3 +205,27 @@ body.projector { max-width: none; padding: 1.5rem 2rem; }
 .car-badge { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
 .badge-glyph { width: 28px; height: 32px; flex: none; }
 .badge-label b { font-size: 1.05rem; }
+
+/* Kiosk start flow (opt-in via ?kiosk=1) */
+.kiosk{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:radial-gradient(120% 120% at 50% 0%,#131b28 0%,var(--bg) 70%);overflow:auto}
+.kiosk-card{position:relative;width:min(560px,100%);background:var(--panel);border:1px solid var(--line);border-radius:1.1rem;padding:2rem 1.8rem;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.kiosk-exit{position:absolute;top:1rem;right:1rem;font-size:.8rem;color:var(--dim);background:none;border:none;padding:.3rem .5rem}
+.kiosk-eyebrow{margin:0 0 .3rem;font-size:.75rem;letter-spacing:.22em;color:var(--accent)}
+.kiosk-step h1{margin:.2rem 0 .6rem;font-size:1.8rem}
+.kiosk-sub{color:var(--dim);margin:0 0 1.2rem}
+.kiosk-field{display:block;font-size:.85rem;color:var(--dim);margin-bottom:1.2rem}
+.kiosk-field input{display:block;width:100%;margin-top:.4rem;padding:.8rem .9rem;font-size:1.2rem;border-radius:.6rem;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.kiosk-primary{width:100%;padding:.95rem;font-size:1.1rem;border-radius:.7rem;background:var(--accent);color:#06131c;border:none;font-weight:600}
+.kiosk-big{padding:1.2rem;font-size:1.25rem}
+.kiosk-ghost{width:100%;margin-top:.7rem;padding:.7rem;background:none;border:1px solid var(--line);border-radius:.7rem;color:var(--ink)}
+.kiosk-row{display:flex;gap:.7rem}.kiosk-row .kiosk-ghost,.kiosk-row .kiosk-primary{margin-top:0}
+.kiosk-cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.7rem;margin-bottom:1.2rem}
+.kiosk-car{display:flex;align-items:center;gap:.6rem;padding:.8rem;text-align:left;border:1px solid var(--line);border-radius:.7rem;background:var(--bg);color:var(--ink)}
+.kiosk-car .car-badge{margin:0}
+.kiosk-car.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.kiosk-colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:.7rem;margin-bottom:1.2rem}
+.kiosk-swatch{aspect-ratio:1;border-radius:.6rem;border:2px solid transparent;cursor:pointer}
+.kiosk-swatch.sel{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.kiosk-summary{display:flex;align-items:center;gap:.8rem;padding:.8rem;border:1px solid var(--line);border-radius:.7rem;margin-bottom:1rem}
+.kiosk-summary .car-badge{margin:0}
+.kiosk-status{min-height:1.3rem;margin:.9rem 0 0;color:var(--warn);text-align:center}

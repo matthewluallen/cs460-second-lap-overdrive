@@ -1,0 +1,66 @@
+# A6 — Kiosk start UI
+
+A simple, stepped lobby that gets any student from "nothing" to "connected and
+ready to drive" in a few large, obvious taps — while working for **any car
+type**, not just the big trucks.
+
+## Why
+
+The normal class page is dense: connection-settings, model pickers, control
+toggles, advanced panels. That's right for development but intimidating for a
+first-time driver on the floor. A6 wraps the confusing part (identity + connect)
+in a guided flow, then hands off to the proven scan/drive controls.
+
+## How to turn it on
+
+Append `?kiosk=1` to the slipstream URL:
+
+```
+https://<codespace>-3000.app.github.dev/slipstream/?kiosk=1
+```
+
+It is **opt-in** so the live class page is untouched. When set, a full-screen
+overlay appears on load; everything behind it is the normal page, revealed once
+setup finishes (or the student taps **Skip**).
+
+## Flow
+
+1. **Name** — one text field. Enter advances.
+2. **Pick your car** — a grid of every known model plus **Unidentified**. Each
+   tile shows the model-agnostic `carBadge` glyph (car or truck silhouette) so
+   identification is visual, not just text. Any car type works; "Unidentified"
+   is a first-class choice for cars whose model the adapter doesn't report.
+3. **Your color** — swatches from `TEAM_COLORS`; marks the car on the
+   leaderboard and projector.
+4. **Connect** — a summary badge, then one big **Connect my car** button
+   (Web Bluetooth) or **Use a practice car** (simulated). On success the overlay
+   closes and the normal page takes over for scan + drive.
+
+## Design decisions
+
+- **Reuse, don't reimplement.** Connect calls the existing `$('connect')`
+  handler (full tested BLE flow); practice calls `$('addSim')`. Choices are then
+  applied through the car card's own validated inputs (`model.onchange`,
+  `studentName.oninput`, `color.onchange`) via `cards.get(driver)` — no parallel
+  code path that could drift from the real one.
+- **Any car type.** Identity is `carBadge(model, …)`, which renders a sensible
+  badge for every model id including 0/unknown. No assumption of big-truck
+  hardware.
+- **Fail soft.** No Bluetooth → the connect button explains and points to the
+  practice car. A cancelled picker leaves the student on the connect step to
+  retry.
+- **No new served files.** The flow is markup in `index.html`, styles in
+  `style.css`, and a controller block in `app.mjs`; it reuses `carBadge`, which
+  is already in the server allowlist.
+
+## Tests
+
+Gated off without `?kiosk=1`, so existing `host.test.mjs` coverage is
+unaffected (123 pass). Full slipstream suite 599 pass; platform 55 pass,
+including the asset-graph guard (no new modules to allowlist).
+
+## Not the default yet
+
+While the class is live it stays opt-in. Making it the student default (serving
+the kiosk at `/slipstream/` without the flag) is a one-line change once it's been
+tried on the floor.
