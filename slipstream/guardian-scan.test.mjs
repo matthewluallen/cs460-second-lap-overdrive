@@ -63,7 +63,7 @@ test('real Game replays Guardian into an observed closed map and remains stopped
   for(const at of [...new Set(events.filter(e=>e.at<=1409090).map(e=>e.at))]){now=at;radio.advance(now);await settle();}
   await driver.car.initialization;await driver.car.pumpPromise;
   assert.equal(driver.car.faulted,false);assert.equal(driver.car.version,11866);assert.equal(driver.car.millivolts,3762);
-  assert.deepEqual(game.safety,{firstTrackMs:5000,trackGapMs:2000,stopGraceMs:1000,scanMs:45000,scanLaps:3});
+  assert.deepEqual(game.safety,{firstTrackMs:5000,trackGapMs:2000,stopGraceMs:1000,scanMs:45000,scanLaps:3,delocalizeGraceMs:700});
   now=1432495;game.topSpeed=300;radio.advance(now);const beforeScan=writes.length;game.startScan(driver);await driver.car.pumpPromise;
   for(const event of rx.filter(e=>e.at>=1432500)){
     now=event.at;radio.advance(now);game.tick(.04);await driver.car.pumpPromise;

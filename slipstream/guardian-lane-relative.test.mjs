@@ -76,14 +76,20 @@ test('missing, stale, future, previous-epoch or stopped optical references refus
 
 test('reference loss clears pending manual nudges before a same-epoch optical reacquisition',async()=>{
   for(const [kind,loss] of [['recovery',[1,0x43]],['off-track status',[5,ID.STATUS,0,0,0,1]],['off-road',[1,0x2b]]]) {
-    const {game,driver,radio,drive,time}=await rig();await drive();
+    const {game,driver,radio,drive,time,due}=await rig();await drive();
     game.nudge(driver,1);game.tick(.04);await driver.car.pumpPromise;
     assert.equal(driver.input.lane,45);assert.equal(lanePackets(radio).length,1);
     const epoch=driver.car.driveEpoch;
     time(300);radio.emit(loss);await driver.car.pumpPromise;
     assert.equal(driver.input.lane,null,kind+' clears old intent');assert.equal(driver.laneNudge,null);
     if(kind==='off-road') {
-      assert.equal(driver.car.speed,0);assert.ok(game.pitReason,'off-road still opens the shared pit');
+      // A delocalization right after a nudge is debounced: the firmware may be
+      // mid-lane-change and about to re-localize. The car is not stopped until the
+      // grace window lapses with no fresh code; then off-road still opens the pit.
+      assert.equal(driver.car.speed,300,'post-nudge delocalization is not an instant stop');
+      assert.equal(game.pitReason,null);
+      await due(1000);
+      assert.equal(driver.car.speed,0);assert.ok(game.pitReason,'off-road opens the shared pit after the grace window');
       continue;
     }
     assert.equal(driver.car.driveEpoch,epoch,kind+' does not change existing forward policy');
@@ -131,4 +137,30 @@ test('right diagnostic rejects a start piece and retains lane-cancellation STOP'
   radio.emit([14,0x41,0,0,0,0,0,0,0,0,0,0,0,0,0x80]);await driver.car.pumpPromise;
   assert.match(game.pitReason,/Lane change cancelled/);assert.equal(driver.car.speed,0);assert.equal(game.diagnostic,null);
   time(300);radio.emit(straight);game.tick(.04);await driver.car.pumpPromise;assert.equal(lanePackets(radio).length,1);
+});
+
+test('a transient delocalization right after a lane change is debounced: re-localization keeps the car driving',async()=>{
+  const {game,driver,radio,drive,time,timers}=await rig();await drive();
+  game.nudge(driver,1);game.tick(.04);await driver.car.pumpPromise;
+  const before=timers.length;
+  // Lane change crosses lanes; firmware emits a transient delocalized frame.
+  time(260);radio.emit([1,0x2b]);await driver.car.pumpPromise;
+  assert.equal(driver.car.speed,300,'not stopped while the grace window is open');
+  assert.equal(game.pitReason,null);
+  const graceTimer=timers.slice(before).find(t=>!t.cancelled&&t.ms===game.safety.delocalizeGraceMs);
+  assert.ok(graceTimer,'a delocalization grace timer was armed');
+  // Firmware re-localizes with a fresh position code before the window lapses.
+  time(360);radio.emit(measured22);await driver.car.pumpPromise;
+  assert.equal(graceTimer.cancelled,true,'re-localization cancels the off-track timer');
+  assert.equal(driver.delocalizeGraceTimer,null);
+  assert.equal(driver.car.speed,300,'the car keeps driving after a transient lane-change delocalization');
+  assert.equal(game.pitReason,null);assert.equal(game.halted,false);
+});
+
+test('a delocalization with no recent maneuver still stops immediately (ordinary off-track)',async()=>{
+  const {game,driver,radio,drive,time}=await rig();await drive();
+  // No nudge/maneuver: a delocalization here means the car genuinely left the track.
+  time(500);radio.emit([1,0x2b]);await driver.car.pumpPromise;
+  assert.equal(driver.car.speed,0,'off-track with no maneuver stops at once');
+  assert.match(game.pitReason,/left the track/);assert.equal(game.halted,true);
 });

@@ -425,6 +425,11 @@ export class Car {
     const target = Math.max(-LANE_LIMIT, Math.min(LANE_LIMIT, lateral));
     if (Math.abs(target - this.targetLateral) < 2 && !this.forceLane) return false;
     this.forceLane = false; this.targetLateral = target;
+    // A lane change makes the optical reader briefly lose track codes as the car
+    // crosses lanes; that transient delocalization is normal and must not be read
+    // as leaving the track. Record when a maneuver was commanded so the game can
+    // grant a short re-localization grace window before declaring off-track.
+    this.lastManeuverAt = this.clock();
     // F&F VehicleState::IncrementLaneChangeID (007bd20e): 7-bit sequence.
     // The upper bit is reserved for cancellation in car reports. An ACK is
     // evidence of command processing, never proof of physical lane completion.
@@ -452,7 +457,7 @@ export class Car {
     const lanes = Math.round(this.targetLateral / LANE_STEP) + direction;
     this.steerTo(lanes * LANE_STEP);
   }
-  uturn() { if (this.steeringLocked || this.maneuversLocked || this.diagnosticMotion || this.initializing || this.safetyReason || this.closing || this.faulted) return; this.targetLateral = -this.targetLateral; this.lastPair = null; this.send('turn', encode.turn(TURN.UTURN, 0)); }
+  uturn() { if (this.steeringLocked || this.maneuversLocked || this.diagnosticMotion || this.initializing || this.safetyReason || this.closing || this.faulted) return; this.targetLateral = -this.targetLateral; this.lastPair = null; this.lastManeuverAt = this.clock(); this.send('turn', encode.turn(TURN.UTURN, 0)); }
   #isManeuver(bytes) { return [0x25,0x32].includes(bytes[1]) || this.maneuverPackets.has(bytes); }
   // A forward-only baseline retains the ordinary optical correction policy.
   // This is deliberately separate from lockSteering's acquisition lock, which

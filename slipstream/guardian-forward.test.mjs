@@ -68,7 +68,7 @@ test('actual Game replays startup, scan, stopped gap and three full forward laps
   for(const at of [...new Set(events.filter(e=>e.at<=1409090).map(e=>e.at))]){now=at;radio.advance(now);await settle();}
   await driver.car.initialization;await driver.car.pumpPromise;
   assert.equal(driver.car.version,11866);assert.equal(driver.car.faulted,false);
-  assert.deepEqual(game.safety,{firstTrackMs:5000,trackGapMs:2000,stopGraceMs:1000,scanMs:45000,scanLaps:3});
+  assert.deepEqual(game.safety,{firstTrackMs:5000,trackGapMs:2000,stopGraceMs:1000,scanMs:45000,scanLaps:3,delocalizeGraceMs:700});
   now=1432495;game.topSpeed=300;radio.advance(now);game.startScan(driver);await driver.car.pumpPromise;
   for(const event of rx.filter(e=>e.at>=1432500&&e.at<=1443143))await advance(event.at);
   assert.equal(game.track.closed,true);assert.equal(game.track.count,7);assert.equal(game.track.inferredCount,0);

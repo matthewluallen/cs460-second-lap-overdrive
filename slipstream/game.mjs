@@ -14,7 +14,7 @@ export class Game {
     this.pieces = new Pieces(pieces); this.weapons = weapons; this.vehicles = vehicles;
     this.clock = clock; this.log = log; this.schedule = schedule; this.unschedule = unschedule; this.diagnostic = null;
     this.laneCancellationComparison=null; this.forwardBaseline=null; this.curveAssist=false;
-    this.safety = {firstTrackMs:5000, trackGapMs:2000, stopGraceMs:1000, scanMs:45000, scanLaps:3, ...safety};
+    this.safety = {firstTrackMs:5000, trackGapMs:2000, stopGraceMs:1000, scanMs:45000, scanLaps:3, delocalizeGraceMs:700, ...safety};
     for (const value of Object.values(this.safety)) if (!Number.isFinite(value) || value <= 0) throw new Error("Invalid safety limit");
     this.drivers = []; this.track = null; this.battle = null; this.mapper = null; this.scanner = null;
     this.phase = 'garage'; this.halted = false; this.pitReason = null; this.topSpeed = 700; this.scanSpeed = 450; this.nextId = 1;
@@ -138,15 +138,47 @@ export class Game {
       const f = this.battle.get(driver.car);
       if (f) this.battle.damage(f, 1, null, this.clock(), 'crash');
     }
-    if (message.type === 'delocalized') {
-      // Someone must reach onto the shared circuit to recover this car. Halt
-      // every driver, preserving battle state so a paused round can continue.
-      this.battle?.pause?.(this.clock());
-      this.pitReason = driver.car.name + ' left the track';
-      this.cancelScan(); this.halted = true;
-      this.#stopDrivers(driver);
-      this.log(this.pitReason + ': all cars stopped. Recover the car, then confirm the track is clear');
+    // Re-localization (a fresh position/transition code) proves the car is back on
+    // the track, so cancel any pending delocalization grace timer for this driver.
+    if ((message.type === 'position' || message.type === 'transition') && driver.delocalizeGraceTimer != null) {
+      this.unschedule(driver.delocalizeGraceTimer); driver.delocalizeGraceTimer = null;
     }
+    if (message.type === 'delocalized') {
+      const now = this.clock(), car = driver.car;
+      // A lane change (or U-turn) makes the car cross lanes and momentarily lose
+      // track codes; the firmware then re-localizes. Treating that transient as
+      // "left the track" is why a lane change could stop the car. When a maneuver
+      // was just commanded, wait a short grace window for re-localization before
+      // halting; a position/transition in that window cancels the timer above. If
+      // the car is still off after the window (it really left the track), stop.
+      // The 2 s telemetry-timeout watchdog remains a backstop either way.
+      const recentManeuver = Number.isFinite(car.lastManeuverAt) &&
+        now >= car.lastManeuverAt && now - car.lastManeuverAt <= this.safety.delocalizeGraceMs;
+      if (recentManeuver && !this.halted && this.phase !== 'scanning' && !this.diagnostic &&
+          !this.forwardBaseline && !this.laneCancellationComparison) {
+        if (driver.delocalizeGraceTimer == null) {
+          driver.delocalizedAt = now;
+          driver.delocalizeGraceTimer = this.schedule(() => {
+            driver.delocalizeGraceTimer = null;
+            // Re-localized within the window? lastTrackAt moved past the delocalization.
+            if (driver.car.connected && driver.car.delocalized &&
+                !(driver.car.lastTrackAt > driver.delocalizedAt)) this.#offTrackStop(driver);
+          }, this.safety.delocalizeGraceMs);
+        }
+      } else {
+        this.#offTrackStop(driver);
+      }
+    }
+  }
+  // Someone must reach onto the shared circuit to recover this car. Halt every
+  // driver, preserving battle state so a paused round can continue.
+  #offTrackStop(driver) {
+    for (const d of this.drivers) if (d.delocalizeGraceTimer != null) { this.unschedule(d.delocalizeGraceTimer); d.delocalizeGraceTimer = null; }
+    this.battle?.pause?.(this.clock());
+    this.pitReason = driver.car.name + ' left the track';
+    this.cancelScan(); this.halted = true;
+    this.#stopDrivers(driver);
+    this.log(this.pitReason + ': all cars stopped. Recover the car, then confirm the track is clear');
   }
   #stopDrivers(offTrack = null) {
     if (this.forwardBaseline) {
