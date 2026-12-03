@@ -72,6 +72,22 @@ throttle/left/right, the scan control, Start driving, STOP, and the map. `#conne
 stays available so a dropped car can reconnect. Tapping **Skip** in the lobby
 leaves drive mode off and shows the normal page.
 
+## Autonomous driving from the kiosk view
+
+The simplified view can also launch self-driving, so a kiosk student never has to
+switch to Advanced:
+- Each car card gains an **Auto-drive** button beside Drive here / Phone-QR. It
+  sets the car's control to Autonomous through the same tested `control.onchange`
+  path the other buttons use.
+- A **"Let the car drive itself"** section carries a touch-friendly Calm → Cruise
+  → Spirited → Race → Crazy level picker. It and the Advanced `#autonomyLevel`
+  select are kept in sync against one source of truth (`game.autonomyLevel`), and
+  the choice persists.
+- Flow: Auto-drive on the car → Scan the track → pick a level → Start driving.
+  The 3-second countdown arms the computer and the car cruises straights, slows
+  for curves and weaves lanes to the level. STOP halts it. Levels are still
+  bounded by the speed ceiling and each car's cap.
+
 ## Not the default yet
 
 While the class is live it stays opt-in. Making it the student default (serving

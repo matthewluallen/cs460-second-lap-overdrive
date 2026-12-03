@@ -133,6 +133,7 @@ function addCard(driver) {
   const colorStatus = el('p', {className:'note', textContent:'LED color ' + color.value.toUpperCase() + ' · check the light on your car.'});
   const screen = el('button', {className:'student-screen', textContent:'Drive here'});
   const phone = el('button', {className:'student-phone', textContent:'Phone / QR'});
+  const autodrive = el('button', {className:'student-auto', textContent:'Auto-drive'});
   const phoneStatus = el('p', {className:'note student-only', textContent:''});
   const tag = el('span', {className: 'tag', textContent: driver.car.simulated ? 'sim' : 'live'});
   const remove = el('button', {className: 'small', textContent: '✕', title: 'Disconnect'});
@@ -220,7 +221,7 @@ function addCard(driver) {
     el('label', {className:'field', textContent:'Driver (who is this car?)'}, studentName), ceilingField,
     pairing, connection, el('div', {className: 'grid'}, el('label', {className:'field',textContent:'Car model'}, model), el('label', {className:'field advanced-only',textContent:'Who drives'}, control)), modelNote,
     el('label', {className:'field',textContent:'Your car’s LED color'}, color), colorStatus,
-    el('div', {className:'student-driver-actions student-only'}, screen, phone), phoneStatus,
+    el('div', {className:'student-driver-actions student-only'}, screen, phone, autodrive), phoneStatus,
     el('label', {className: 'field advanced-only', textContent: 'Battle alliance'}, crew),
     el('div', {className: 'bar advanced-only'}, energy), el('div', {className: 'bar speed advanced-only'}, speed),
     el('div', {className: 'meta'}, left, right), locationReference, weaponsBox, capabilities, recover, task, browserControls, refreshHealth, forwardBaseline, diagnostic, steeringTest, rightSteeringTest, cancellationComparison, seatBox);
@@ -256,6 +257,7 @@ function addCard(driver) {
   control.onchange = () => { control.blur?.(); cancelSeat(); if (isStudent() || session.status === 'running' || session.status === 'paused' || countdown) halt('Driver changed'); releasePad(driver, true); driver.level = 0; game.setControl(driver, control.value); driver.car.stop(); refresh(); };
   screen.onclick = () => { screen.blur(); control.value = 'browser'; control.onchange(); seatBox.hidden = true; phoneStatus.textContent = 'On-screen controls selected. Choose Start driving, then apply throttle.'; };
   phone.onclick = async () => { phone.blur(); control.value = 'phone'; control.onchange(); await showSeat(); };
+  autodrive.onclick = () => { autodrive.blur(); cancelSeat(); control.value = 'auto'; control.onchange(); phoneStatus.textContent = 'Auto-drive on. Scan the track, pick a level below, then Start driving. The car drives itself.'; refresh(); };
   color.onchange = () => {
     const next = color.value.toLowerCase();
     const valid = /^#[0-9a-f]{6}$/.test(next), channels = valid ? [1,3,5].map(i => parseInt(next.slice(i,i+2),16) / 255) : null;
@@ -390,13 +392,21 @@ $('resume').onclick = () => { if (countdown || game.pitReason) return; try { req
 $('top').oninput = () => { if (session.status === 'running') recordEligible = false; game.topSpeed = Number($('top').value); $('topLabel').textContent = 'Speed ceiling ' + game.topSpeed + ' mm/s'; };
 if ($('curveAssist')) { game.curveAssist = $('curveAssist').checked; $('curveAssist').onchange = () => { if (session.status === 'running') recordEligible = false; game.curveAssist = $('curveAssist').checked; log('Curve assist ' + (game.curveAssist ? 'on: driven cars auto-slow on curves.' : 'off.')); }; }
 const AUTONOMY_LEVEL_KEY = 'slipstream.autonomyLevel';
-if ($('autonomyLevel')) {
-  const sel = $('autonomyLevel');
-  for (const name of AUTONOMY_LEVEL_ORDER) sel.append(new Option(AUTONOMY_LEVELS[name].label, name));
+{
+  const sel = $('autonomyLevel'), buttons = $('autoLevels');
   let saved; try { saved = localStorage.getItem(AUTONOMY_LEVEL_KEY); } catch {}
   if (saved && AUTONOMY_LEVELS[saved]) game.setAutonomyLevel(saved);
-  sel.value = game.autonomyLevel;
-  sel.onchange = () => { const v = game.setAutonomyLevel(sel.value); sel.value = v; try { localStorage.setItem(AUTONOMY_LEVEL_KEY, v); } catch {} log('Self-driving level: ' + AUTONOMY_LEVELS[v].label + '. Autonomous cars scale speed and lane weaving to match (still bounded by the ceiling).'); };
+  // Touch-friendly Calm->Crazy picker for the kiosk/student view.
+  const levelButtons = buttons ? AUTONOMY_LEVEL_ORDER.map(name => {
+    const b = el('button', {className: 'auto-level', textContent: AUTONOMY_LEVELS[name].label});
+    b.dataset.level = name; buttons.append(b); return b;
+  }) : [];
+  // Keep the advanced <select> and the kiosk buttons in sync with the one source of truth.
+  const syncAuto = () => { const v = game.autonomyLevel; if (sel) sel.value = v; for (const b of levelButtons) b.classList.toggle('on', b.dataset.level === v); };
+  const applyAuto = name => { const v = game.setAutonomyLevel(name); try { localStorage.setItem(AUTONOMY_LEVEL_KEY, v); } catch {} syncAuto(); log('Self-driving level: ' + AUTONOMY_LEVELS[v].label + '. Autonomous cars scale speed and lane weaving to match (still bounded by the ceiling).'); };
+  if (sel) { for (const name of AUTONOMY_LEVEL_ORDER) sel.append(new Option(AUTONOMY_LEVELS[name].label, name)); sel.onchange = () => applyAuto(sel.value); }
+  for (const b of levelButtons) b.onclick = () => applyAuto(b.dataset.level);
+  syncAuto();
 }
 // Classroom data: students log their own observations per car; export to share.
 if ($('logStage')) {

@@ -259,3 +259,11 @@ body[data-kiosk-drive="1"] #stop { font-size: 1.15rem; padding: .7rem 1.2rem; }
 body[data-kiosk-drive="1"] #resume { font-size: 1.15rem; padding: .7rem 1.2rem; }
 body[data-kiosk-drive="1"] .scan-setup h2 .step-number,
 body[data-kiosk-drive="1"] .scan-setup { font-size: 1rem; }
+
+/* Auto-drive picker (kiosk/student view) */
+.student-driver-actions .student-auto { border-color: var(--go); }
+.auto-drive .auto-levels { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+.auto-level { flex: 1 1 auto; min-width: 72px; padding: .55rem .4rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); color: var(--ink); }
+.auto-level.on { border-color: var(--go); background: color-mix(in srgb, var(--go) 22%, var(--bg)); color: var(--ink); font-weight: 600; }
+body[data-kiosk-drive="1"] .auto-drive { border-top: 1px solid var(--line); padding-top: .6rem; }
+body[data-kiosk-drive="1"] .auto-level { padding: .8rem .4rem; font-size: 1rem; }

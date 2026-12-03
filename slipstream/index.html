@@ -89,6 +89,10 @@
     <label><input id="scanClear" type="checkbox"> Car on a printed lane; hands clear; I’m watching</label>
     <div class="row"><button id="scan" class="primary" title="Drive one car round to map the track">Scan track</button><button id="loadMap" hidden>Use saved map</button></div>
     <p class="note">The car drives around to read the printed codes, then stops. Check that the map matches your track.</p></section>
+    <section id="autoDrive" class="auto-drive student-only"><h2><span class="step-number">★</span> Let the car drive itself</h2>
+    <p class="note">On your car, choose <b>Auto-drive</b>. Scan the track first, then pick how hard it drives and press <b>Start driving</b>. It cruises the straights, slows for curves and changes lanes on its own.</p>
+    <div id="autoLevels" class="auto-levels" role="group" aria-label="Self-driving level"></div>
+    </section>
     <section id="remotePlayers" class="side-block phone-setup"><h2><span class="step-number">03</span> Drive with your phone</h2><p class="note">Choose <b>Phone / QR</b> on your car, scan its code, then approve your name here. Choose <b>Start driving</b> on this laptop. Keep this tab open while your phone controls the car.</p>
     <label class="field" id="codeField">Class host code · from your instructor
       <input id="hostCode" type="text" autocomplete="off" spellcheck="false" placeholder="ABCDE-FGHJK">
