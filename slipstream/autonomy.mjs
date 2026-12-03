@@ -6,8 +6,32 @@
 import {LANE_LIMIT} from './track.mjs';
 
 export const AUTONOMY_DEFAULTS = Object.freeze({
-  ceiling: 400, perCarCap: Infinity, curveTarget: 300, straightMargin: 150, laneMargin: 250
+  ceiling: 400, perCarCap: Infinity, cruise: Infinity, curveTarget: 300, straightMargin: 150, laneMargin: 250
 });
+
+// Self-driving difficulty levels, calm -> crazy. Each scales the straight cruise
+// speed, the curve target, the margins the planner needs before it commits, and
+// the weave (how many lanes wide it sweeps, and how often). Speeds are TARGETS:
+// the real cap is always min(operator topSpeed, per-car cap, cruise), and curve
+// speed is min(curveTarget, cap), so a level can never exceed the operator's
+// global ceiling. laneSpanLanes/laneEverySections drive the game's lane planner;
+// 0 lanes = stay centred. curveTarget rises gently (curves derail), cruise rises
+// hard (straights are safe).
+export const AUTONOMY_LEVELS = Object.freeze({
+  calm:     Object.freeze({label: 'Calm',     cruise: 260, curveTarget: 200, straightMargin: 260, laneMargin: 420, laneSpanLanes: 0, laneEverySections: 0}),
+  cruise:   Object.freeze({label: 'Cruise',   cruise: 360, curveTarget: 260, straightMargin: 200, laneMargin: 320, laneSpanLanes: 1, laneEverySections: 3}),
+  spirited: Object.freeze({label: 'Spirited', cruise: 450, curveTarget: 300, straightMargin: 150, laneMargin: 250, laneSpanLanes: 2, laneEverySections: 2}),
+  race:     Object.freeze({label: 'Race',     cruise: 600, curveTarget: 340, straightMargin: 120, laneMargin: 210, laneSpanLanes: 2, laneEverySections: 1}),
+  crazy:    Object.freeze({label: 'Crazy',    cruise: 760, curveTarget: 380, straightMargin: 90,  laneMargin: 170, laneSpanLanes: 3, laneEverySections: 1}),
+});
+export const AUTONOMY_LEVEL_ORDER = Object.freeze(['calm', 'cruise', 'spirited', 'race', 'crazy']);
+export const DEFAULT_AUTONOMY_LEVEL = 'spirited';
+// The autonomyStep config half of a level (speed/margins). Lane weave fields stay
+// with the caller, which builds laneIntent. Unknown names fall back to the default.
+export const levelConfig = name => {
+  const l = AUTONOMY_LEVELS[name] || AUTONOMY_LEVELS[DEFAULT_AUTONOMY_LEVEL];
+  return {cruise: l.cruise, curveTarget: l.curveTarget, straightMargin: l.straightMargin, laneMargin: l.laneMargin};
+};
 
 export const createAutonomy = () => ({phase: 'Idle', armed: false, lastLaneSection: null});
 export const arm = state => ({...state, armed: true, phase: 'Armed', lastLaneSection: null});
@@ -22,7 +46,11 @@ const clampLane = v => Number.isFinite(v) ? Math.max(-LANE_LIMIT, Math.min(LANE_
 // Returns {state, command:{speed, lane|null, pit}}. Guards enforce INV-1..7.
 export function autonomyStep(state, obs = {}, config = {}) {
   const c = {...AUTONOMY_DEFAULTS, ...config};
-  const cap = Math.max(0, Math.min(c.ceiling, Number.isFinite(c.perCarCap) ? c.perCarCap : c.ceiling));
+  // INV-4: the cap is the lowest of the operator ceiling, the per-car cap, and the
+  // level's cruise target — a level raises the target but never the hard ceiling.
+  const cap = Math.max(0, Math.min(c.ceiling,
+    Number.isFinite(c.perCarCap) ? c.perCarCap : c.ceiling,
+    Number.isFinite(c.cruise) ? c.cruise : c.ceiling));
   const curve = Math.max(0, Math.min(c.curveTarget, cap));
 
   // INV-2 / INV-3 / INV-7: any unsafe condition -> stop, open pit, disarm (no self-re-arm).
@@ -50,4 +78,4 @@ export function autonomyStep(state, obs = {}, config = {}) {
 }
 
 // The effective speed cap for a config, exposed for callers that clamp elsewhere too.
-export const effectiveCap = (config = {}) => { const c = {...AUTONOMY_DEFAULTS, ...config}; return Math.max(0, Math.min(c.ceiling, Number.isFinite(c.perCarCap) ? c.perCarCap : c.ceiling)); };
+export const effectiveCap = (config = {}) => { const c = {...AUTONOMY_DEFAULTS, ...config}; return Math.max(0, Math.min(c.ceiling, Number.isFinite(c.perCarCap) ? c.perCarCap : c.ceiling, Number.isFinite(c.cruise) ? c.cruise : c.ceiling)); };

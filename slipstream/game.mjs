@@ -3,7 +3,7 @@ import {Car, LANE_STEP} from './car.mjs';
 import {Pieces, Track, TrackMapper, traversal, trackFromPlan, LANE_LIMIT, POSITION_MAX_AGE_MS} from './track.mjs';
 import {Battle, Bot, loadout, trackGeometry, curveSpeedCeiling} from './battle.mjs';
 import {carCapabilities} from './capabilities.mjs';
-import {createAutonomy, arm as armAutonomy, disarm as disarmAutonomy, autonomyStep, AUTONOMY_DEFAULTS} from './autonomy.mjs';
+import {createAutonomy, arm as armAutonomy, disarm as disarmAutonomy, autonomyStep, AUTONOMY_LEVELS, AUTONOMY_LEVEL_ORDER, DEFAULT_AUTONOMY_LEVEL, levelConfig} from './autonomy.mjs';
 
 export const MAX_CARS = 4;
 export const TEAM_COLORS = [[0, 1, 0], [0, 0.4, 1], [1, 0.5, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0], [1, 1, 1], [1, 0, 0.3]];
@@ -18,6 +18,7 @@ export class Game {
     for (const value of Object.values(this.safety)) if (!Number.isFinite(value) || value <= 0) throw new Error("Invalid safety limit");
     this.drivers = []; this.track = null; this.battle = null; this.mapper = null; this.scanner = null;
     this.phase = 'garage'; this.halted = false; this.pitReason = null; this.topSpeed = 700; this.scanSpeed = 450; this.nextId = 1;
+    this.autonomyLevel = DEFAULT_AUTONOMY_LEVEL;
   }
   modelName(model) { return this.vehicles.models[String(model)]?.name ?? 'Unknown'; }
   capabilities(driver, view = 'advanced') { const c = driver.car; return carCapabilities({model: c.model, name: c.name, version: c.version, vehicles: this.vehicles, weapons: this.weapons, view}); }
@@ -276,17 +277,34 @@ export class Game {
   // verified state machine (autonomy.mjs), and populate d.input. Guards (INV-1..7) live
   // in the state machine; actuation still goes through the loop's clamp and the
   // reference-gated steerTo, so an over-eager lane intent is refused downstream anyway.
+  // Operator picks how hard the self-driving cars push, calm -> crazy. The level
+  // only raises targets; the operator topSpeed and any per-car cap still bound it.
+  setAutonomyLevel(name) { if (AUTONOMY_LEVELS[name]) this.autonomyLevel = name; return this.autonomyLevel; }
   #autonomyDrive(d, now, ceiling) {
     const car = d.car;
     if (!d.autonomy) d.autonomy = createAutonomy();
     if (d.cpuArmed && !d.autonomy.armed) d.autonomy = armAutonomy(d.autonomy);
     else if (!d.cpuArmed && d.autonomy.armed) d.autonomy = disarmAutonomy(d.autonomy);
+    const level = AUTONOMY_LEVELS[this.autonomyLevel] || AUTONOMY_LEVELS[DEFAULT_AUTONOMY_LEVEL];
     const geom = this.track ? trackGeometry(car, this.track, now) : {ordinaryStraight: false, remaining: 0, estimate: null};
     const est = geom.estimate, pos = car.telemetry?.lastPositionAt;
     const fresh = !!est?.located && Number.isFinite(pos) && now >= pos && now - pos <= POSITION_MAX_AGE_MS
       && (car.motionSince === undefined || pos >= car.motionSince) && car.speed > 0;
     const sectionVisit = est?.located ? est.index + ':' + est.direction + ':' + (car.localizer?.sectionVisit ?? 0) : null;
-    const laneIntent = geom.ordinaryStraight && Number.isFinite(est?.lateral) ? (est.lateral >= 0 ? -LANE_STEP : LANE_STEP) : undefined;
+    // Lane weave: higher levels sweep more lanes, more often, to use the track
+    // width. Direction alternates per committed change so the car weaves rather
+    // than parking in one outer lane. autonomyStep still enforces one maneuver per
+    // section visit and the fresh-reference/margin gates (INV-1); clampLane bounds
+    // the target. laneSpanLanes 0 => stay centred (no lane requests).
+    let laneIntent;
+    if (geom.ordinaryStraight && est?.located && level.laneSpanLanes > 0 && level.laneEverySections > 0) {
+      if (sectionVisit !== d.autoLaneLastVisit) { d.autoLaneLastVisit = sectionVisit; d.autoLaneCount = (d.autoLaneCount || 0) + 1; }
+      const n = d.autoLaneCount || 0;
+      if (n > 0 && n % level.laneEverySections === 0) {
+        const dir = Math.floor(n / level.laneEverySections) % 2 === 0 ? 1 : -1;
+        laneIntent = dir * level.laneSpanLanes * LANE_STEP;
+      }
+    }
     const obs = {
       connected: car.connected, ready: !car.initializing && !car.closing && !car.faulted,
       located: !!est?.located, freshReference: fresh,
@@ -294,7 +312,7 @@ export class Game {
       offTrack: car.safetyReason === 'Off track' || car.delocalized === true,
       ordinaryStraight: geom.ordinaryStraight, remaining: geom.remaining, sectionVisit, laneIntent
     };
-    const {state, command} = autonomyStep(d.autonomy, obs, {ceiling: this.topSpeed, perCarCap: d.speedCeiling, curveTarget: AUTONOMY_DEFAULTS.curveTarget});
+    const {state, command} = autonomyStep(d.autonomy, obs, {ceiling: this.topSpeed, perCarCap: d.speedCeiling, ...levelConfig(this.autonomyLevel)});
     d.autonomy = state;
     if (command.pit) { d.input = emptyInput(); car.stop(); return; }
     d.input.throttle = ceiling > 0 ? Math.max(0, Math.min(1, command.speed / ceiling)) : 0;

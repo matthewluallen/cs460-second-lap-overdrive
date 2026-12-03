@@ -9,6 +9,7 @@ import {WEAPON_LABEL} from './battle.mjs';
 import {humanLaneTarget} from './car.mjs';
 import {carIdentity, boardKey, buildLeaderboard, makeTestEntry, validateTestEntry, summarizeTestLog, TEST_STAGES, OUTCOMES} from './classroom.mjs';
 import {carBadge} from './carbadge.mjs';
+import {AUTONOMY_LEVELS, AUTONOMY_LEVEL_ORDER} from './autonomy.mjs';
 
 const BADGE_NS = 'http://www.w3.org/2000/svg';
 // Model-agnostic identity badge: a colour-tinted car/truck glyph + driver name + model,
@@ -388,6 +389,15 @@ $('stop').onclick = () => halt('Host stopped');
 $('resume').onclick = () => { if (countdown || game.pitReason) return; try { requireVisible(); if(isStudent() && !studentDriveReady())throw new Error('Scan the track and connect a driver before starting.'); session.reset(); activeMission = null; if (game.drivers.some(d => d.control === 'bot' || d.control === 'auto')) { game.stopAll(); countdown = {kind:'free', until:performance.now()+3000, ids:game.drivers.filter(d=>d.control!=='none').map(d=>d.id)}; renderRound(); return; } game.resume(); $('results').hidden = true; log('Free drive ready. Apply throttle to move.'); refresh(); } catch (error) { log(error.message); } };
 $('top').oninput = () => { if (session.status === 'running') recordEligible = false; game.topSpeed = Number($('top').value); $('topLabel').textContent = 'Speed ceiling ' + game.topSpeed + ' mm/s'; };
 if ($('curveAssist')) { game.curveAssist = $('curveAssist').checked; $('curveAssist').onchange = () => { if (session.status === 'running') recordEligible = false; game.curveAssist = $('curveAssist').checked; log('Curve assist ' + (game.curveAssist ? 'on: driven cars auto-slow on curves.' : 'off.')); }; }
+const AUTONOMY_LEVEL_KEY = 'slipstream.autonomyLevel';
+if ($('autonomyLevel')) {
+  const sel = $('autonomyLevel');
+  for (const name of AUTONOMY_LEVEL_ORDER) sel.append(new Option(AUTONOMY_LEVELS[name].label, name));
+  let saved; try { saved = localStorage.getItem(AUTONOMY_LEVEL_KEY); } catch {}
+  if (saved && AUTONOMY_LEVELS[saved]) game.setAutonomyLevel(saved);
+  sel.value = game.autonomyLevel;
+  sel.onchange = () => { const v = game.setAutonomyLevel(sel.value); sel.value = v; try { localStorage.setItem(AUTONOMY_LEVEL_KEY, v); } catch {} log('Self-driving level: ' + AUTONOMY_LEVELS[v].label + '. Autonomous cars scale speed and lane weaving to match (still bounded by the ceiling).'); };
+}
 // Classroom data: students log their own observations per car; export to share.
 if ($('logStage')) {
   for (const s of TEST_STAGES) $('logStage').append(new Option(s, s));

@@ -119,3 +119,32 @@ Autonomy and higher speeds are software until supervised hardware trials accept 
 Formal verification raises confidence in the controller's logic; it does not certify the
 car or the track. Battery health and optical read quality remain physical prerequisites
 (tonight's off-tracks were a ~3.64 V battery, not a logic fault).
+
+## 8. Difficulty levels (calm → crazy)
+
+Selectable self-driving levels scale how hard autonomous cars push. A level only
+raises *targets*; the effective speed is always `min(operator topSpeed, per-car
+cap, level cruise)`, and curve speed is `min(level curveTarget, that cap)`, so a
+level can never exceed the operator's global ceiling (INV-4/INV-6 hold unchanged).
+
+| Level | cruise | curveTarget | straightMargin | laneMargin | lane span | lane every |
+|---|---|---|---|---|---|---|
+| Calm | 260 | 200 | 260 | 420 | 0 (centred) | — |
+| Cruise | 360 | 260 | 200 | 320 | 1 lane | 3 sections |
+| Spirited *(default)* | 450 | 300 | 150 | 250 | 2 lanes | 2 sections |
+| Race | 600 | 340 | 120 | 210 | 2 lanes | 1 section |
+| Crazy | 760 | 380 | 90 | 170 | 3 lanes | 1 section |
+
+- **Speed** rises hard on straights (safe) and gently on curves (curves derail).
+- **Lane weave**: `laneSpanLanes` sets how many lanes wide the car sweeps;
+  direction alternates per committed change so it weaves instead of parking in one
+  outer lane. `laneEverySections` throttles how often. The `autonomyStep` guard
+  still allows **one maneuver per section visit** and requires a fresh reference,
+  margin and clear safety (INV-1), so a level cannot spam lane changes.
+- To actually see Race/Crazy speeds the operator must raise the speed ceiling;
+  otherwise the ceiling clamps every level to the same value.
+
+`AUTONOMY_LEVELS` lives in `autonomy.mjs`; `game.setAutonomyLevel(name)` selects
+one and the host UI exposes a picker. Levels are covered by
+`autonomy-integration.test.mjs` (monotonic calm < spirited < crazy, ceiling
+clamp, curve target, calm-stays-centred, unknown-name rejection).

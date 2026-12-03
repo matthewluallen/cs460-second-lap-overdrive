@@ -141,6 +141,10 @@
     <label class="field check"><input id="curveAssist" type="checkbox"> Curve assist: auto-slow driven cars on curves
       <span class="note">Lets a driver run a higher straight-line ceiling; caps speed to ~300 mm/s on curves and unconfirmed track. Steering stays with the driver. Validate on the car in small ceiling steps.</span>
     </label>
+    <label class="field">Self-driving level (Autonomous cars)
+      <select id="autonomyLevel"></select>
+      <span class="note">Calm → Crazy scales cruise speed, curve pace and lane weaving for cars set to Autonomous. Every level is still bounded by the speed ceiling above and each car's own cap. Raise the ceiling to let the faster levels open up.</span>
+    </label>
     </section>
     <section class="side-block" id="classroomPanel"><h2>Classroom data</h2>
       <p class="note">Log what you see as you test a car. Saved on this laptop; export to share. These are candidate results — an instructor confirms before they count as accepted.</p>
