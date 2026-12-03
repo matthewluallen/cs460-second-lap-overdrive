@@ -164,3 +164,16 @@ test('a delocalization with no recent maneuver still stops immediately (ordinary
   assert.equal(driver.car.speed,0,'off-track with no maneuver stops at once');
   assert.match(game.pitReason,/left the track/);assert.equal(game.halted,true);
 });
+
+test('removing a car cancels its pending delocalization grace timer (no spurious all-stop)',async()=>{
+  const {game,driver,radio,drive,time,timers}=await rig();await drive();
+  game.nudge(driver,1);game.tick(.04);await driver.car.pumpPromise;
+  time(260);radio.emit([1,0x2b]);await driver.car.pumpPromise; // arms the grace timer
+  const graceTimer=timers.find(t=>!t.cancelled&&t.ms===game.safety.delocalizeGraceMs);
+  assert.ok(graceTimer,'grace timer armed');
+  await game.removeCar(driver);
+  assert.equal(graceTimer.cancelled,true,'removeCar cancels the grace timer');
+  // Even if a stale timer somehow fired, the driver is gone so it must not halt.
+  graceTimer.fn();
+  assert.equal(game.halted,false);assert.equal(game.pitReason,null);
+});

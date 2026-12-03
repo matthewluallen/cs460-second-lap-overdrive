@@ -42,6 +42,9 @@ export class Game {
   }
   async removeCar(driver) {
     if (this.diagnostic || this.laneCancellationComparison || this.forwardBaseline) this.stopAll();
+    // A pending delocalization grace timer must not fire for a car that is gone,
+    // or it would halt the whole game for a driver no longer on the track.
+    if (driver.delocalizeGraceTimer != null) { this.unschedule(driver.delocalizeGraceTimer); driver.delocalizeGraceTimer = null; }
     this.drivers = this.drivers.filter(d => d !== driver);
     this.battle?.remove(driver.car);
     if (this.scanner === driver) this.cancelScan();
@@ -162,7 +165,8 @@ export class Game {
           driver.delocalizeGraceTimer = this.schedule(() => {
             driver.delocalizeGraceTimer = null;
             // Re-localized within the window? lastTrackAt moved past the delocalization.
-            if (driver.car.connected && driver.car.delocalized &&
+            // Ignore a car that was removed or disconnected while the timer waited.
+            if (this.drivers.includes(driver) && driver.car.connected && driver.car.delocalized &&
                 !(driver.car.lastTrackAt > driver.delocalizedAt)) this.#offTrackStop(driver);
           }, this.safety.delocalizeGraceMs);
         }
