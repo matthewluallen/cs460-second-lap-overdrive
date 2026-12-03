@@ -3,6 +3,7 @@ import {Car, LANE_STEP} from './car.mjs';
 import {Pieces, Track, TrackMapper, traversal, trackFromPlan, LANE_LIMIT, POSITION_MAX_AGE_MS} from './track.mjs';
 import {Battle, Bot, loadout, trackGeometry, curveSpeedCeiling} from './battle.mjs';
 import {carCapabilities} from './capabilities.mjs';
+import {createAutonomy, arm as armAutonomy, disarm as disarmAutonomy, autonomyStep, AUTONOMY_DEFAULTS} from './autonomy.mjs';
 
 export const MAX_CARS = 4;
 export const TEAM_COLORS = [[0, 1, 0], [0, 0.4, 1], [1, 0.5, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0], [1, 1, 1], [1, 0, 0.3]];
@@ -238,7 +239,35 @@ export class Game {
     if (!track.closed) throw new Error('Saved track does not close');
     this.useTrack(track);
   }
-  armComputers() { for (const d of this.drivers) if (d.control === 'bot') { d.input = emptyInput(); d.cpuArmed = true; d.armed = true; } }
+  armComputers() { for (const d of this.drivers) if (d.control === 'bot' || d.control === 'auto') { d.input = emptyInput(); d.cpuArmed = true; d.armed = true; } }
+  // Autonomous control: build an observation from the car's live regions, step the
+  // verified state machine (autonomy.mjs), and populate d.input. Guards (INV-1..7) live
+  // in the state machine; actuation still goes through the loop's clamp and the
+  // reference-gated steerTo, so an over-eager lane intent is refused downstream anyway.
+  #autonomyDrive(d, now, ceiling) {
+    const car = d.car;
+    if (!d.autonomy) d.autonomy = createAutonomy();
+    if (d.cpuArmed && !d.autonomy.armed) d.autonomy = armAutonomy(d.autonomy);
+    else if (!d.cpuArmed && d.autonomy.armed) d.autonomy = disarmAutonomy(d.autonomy);
+    const geom = this.track ? trackGeometry(car, this.track, now) : {ordinaryStraight: false, remaining: 0, estimate: null};
+    const est = geom.estimate, pos = car.telemetry?.lastPositionAt;
+    const fresh = !!est?.located && Number.isFinite(pos) && now >= pos && now - pos <= POSITION_MAX_AGE_MS
+      && (car.motionSince === undefined || pos >= car.motionSince) && car.speed > 0;
+    const sectionVisit = est?.located ? est.index + ':' + est.direction + ':' + (car.localizer?.sectionVisit ?? 0) : null;
+    const laneIntent = geom.ordinaryStraight && Number.isFinite(est?.lateral) ? (est.lateral >= 0 ? -LANE_STEP : LANE_STEP) : undefined;
+    const obs = {
+      connected: car.connected, ready: !car.initializing && !car.closing && !car.faulted,
+      located: !!est?.located, freshReference: fresh,
+      safety: car.safetyReason ? 'latched' : 'clear',
+      offTrack: car.safetyReason === 'Off track' || car.delocalized === true,
+      ordinaryStraight: geom.ordinaryStraight, remaining: geom.remaining, sectionVisit, laneIntent
+    };
+    const {state, command} = autonomyStep(d.autonomy, obs, {ceiling: this.topSpeed, perCarCap: d.speedCeiling, curveTarget: AUTONOMY_DEFAULTS.curveTarget});
+    d.autonomy = state;
+    if (command.pit) { d.input = emptyInput(); car.stop(); return; }
+    d.input.throttle = ceiling > 0 ? Math.max(0, Math.min(1, command.speed / ceiling)) : 0;
+    d.input.lane = command.lane;
+  }
   // --- battle ----------------------------------------------------------------
   startBattle() {
     if (this.laneCancellationComparison || this.forwardBaseline) this.stopAll();
@@ -474,10 +503,14 @@ export class Game {
       // Explicit STOP and the watchdog/shared-pit checks above remain active.
       if (!car.connected || car.initializing || (this.phase === 'scanning' && d === this.scanner)) continue;
       if (car.safetyReason) { d.input = emptyInput(); continue; }
-      if (d.control === 'bot' && !d.cpuArmed) { d.input = emptyInput(); car.setSpeed(0); continue; }
+      if ((d.control === 'bot' || d.control === 'auto') && !d.cpuArmed) { d.input = emptyInput(); car.setSpeed(0); continue; }
       // Per-driver tuning: a student may set their own car's ceiling, but never above
       // the operator's global ceiling, which stays the hard safety maximum.
       const ceiling = Number.isFinite(d.speedCeiling) ? Math.max(0, Math.min(d.speedCeiling, this.topSpeed)) : this.topSpeed;
+      // Autonomous control: the verified state machine populates throttle/lane; the rest
+      // of this loop (ceiling clamp, battle limit, reference-gated steerTo, watchdog)
+      // still applies, so autonomy rides on top of the same safety pipeline.
+      if (d.control === 'auto') this.#autonomyDrive(d, now, ceiling);
       let cpuTrackCeiling=1;
       if (d.bot && this.track) {
         d.bot.drive(now, d.input);

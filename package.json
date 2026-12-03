@@ -17,7 +17,8 @@
     "slipstream:up": "node platform/slipstream-launcher.mjs",
     "slipstream:check": "node slipstream/tools/check-relay.mjs",
     "slipstream:preflight": "node slipstream/tools/preflight.mjs",
-    "slipstream:code": "cat \"${SLIPSTREAM_STATE_DIR:-$HOME/.local/state/slipstream-managed}/host-code\""
+    "slipstream:code": "cat \"${SLIPSTREAM_STATE_DIR:-$HOME/.local/state/slipstream-managed}/host-code\"",
+    "slipstream:verify": "node --test slipstream/autonomy.test.mjs slipstream/autonomy-integration.test.mjs && echo 'Level-1 invariants OK. Level-2: run TLC on slipstream/formal/Autonomy.tla (java -cp tla2tools.jar tlc2.TLC -config Autonomy.cfg Autonomy.tla); see slipstream/formal/README.md.'"
   },
   "dependencies": {
     "express": "5.3.0",
