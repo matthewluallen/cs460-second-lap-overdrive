@@ -51,6 +51,7 @@ function host({injectFaults = false, advancingClock = false, bluetoothLink = nul
     performance: {now: clock}, location: {origin: 'http://localhost', host: 'localhost'},
     Option: function(text, value) { return {textContent: text, value}; },
     Renderer: class {draw() {} addEffect() {}}, bluetoothAvailable: () => !!bluetoothLink, chooseCar: async () => bluetoothLink,
+    leScanSupported: () => false, scanCars: async () => ({stop() {}}), linkForScan: async e => e.device, chooseCarByIdentifier: async () => bluetoothLink,
     api: apiCall, channel: () => ({send: async () => {}, stop() {}}),
     setTimeout() {}, setInterval(fn) { intervals.push(fn); }, requestAnimationFrame() {},
     addEventListener(name, fn) { (windowEvents[name] ??= []).push(fn); }

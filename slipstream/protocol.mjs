@@ -172,9 +172,28 @@ function decodeOne(m) {
 }
 
 // Model id from an advertisement's manufacturer data. Browsers key the record by
-// company id 0xEFBE (bytes BE EF) and expose the rest: reserved, model, identifier u32.
+// company id 0xEFBE (bytes BE EF) and expose the rest. Our observed on-air layout
+// puts the model at byte 1 (this is what the classroom cars actually advertise).
+// The published Anki SDK header documents the logical struct as
+//   { uint32 identifier; uint8 model_id; uint8 _reserved; uint16 product_id }
+// but the byte order the browser hands us differs, so we read the model at the
+// empirically-correct offset and expose the raw bytes so the exact identifier
+// offset can be confirmed against a real car before anyone relies on it.
 export const MANUFACTURER_KEY = 0xefbe;
 export function modelFromManufacturerData(view) {
   if (!view || view.byteLength < 2) return null;
   return view.getUint8(1) || null;
+}
+const hexBytes = view => view ? Array.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength), b => b.toString(16).padStart(2, '0')).join(' ') : '';
+// Full best-effort decode of the manufacturer-data record. `identifier` is the
+// per-car unique u32 the SDK describes; we read it little-endian at offset 2,
+// consistent with the model sitting at offset 1 in the bytes we actually receive.
+// `raw` is always included so the offset can be verified on hardware. Treat
+// `identifier` as provisional until confirmed against a physical car.
+export function parseManufacturerData(view) {
+  if (!view || view.byteLength < 2) return null;
+  const model = view.getUint8(1) || null;
+  const identifier = view.byteLength >= 6 ? view.getUint32(2, true) : null;
+  const identifierHex = identifier === null ? null : identifier.toString(16).padStart(8, '0');
+  return {model, identifier, identifierHex, raw: hexBytes(view), bytes: view.byteLength};
 }

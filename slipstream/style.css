@@ -267,3 +267,16 @@ body[data-kiosk-drive="1"] .scan-setup { font-size: 1rem; }
 .auto-level.on { border-color: var(--go); background: color-mix(in srgb, var(--go) 22%, var(--bg)); color: var(--ink); font-weight: 600; }
 body[data-kiosk-drive="1"] .auto-drive { border-top: 1px solid var(--line); padding-top: .6rem; }
 body[data-kiosk-drive="1"] .auto-level { padding: .8rem .4rem; font-size: 1rem; }
+
+/* Proximity scanner overlay */
+.scanner-overlay .kiosk-card { width: min(560px, 100%); }
+.scan-list { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; max-height: 52vh; overflow: auto; }
+.scan-row { display: flex; align-items: center; gap: .8rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--bg); color: var(--ink); text-align: left; width: 100%; }
+.scan-row:first-child { border-color: var(--go); box-shadow: 0 0 0 1px var(--go) inset; }
+.scan-row.stale { opacity: .45; }
+.scan-row:disabled { opacity: .5; }
+.scan-meta { display: flex; align-items: center; gap: .5rem; flex: 1 1 auto; min-width: 0; }
+.scan-meta .car-badge { margin: 0; }
+.scan-signal { flex: 0 0 90px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.scan-signal i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--go)); transition: width .25s ease; }
+.scan-rssi { flex: 0 0 auto; font-size: .78rem; color: var(--dim); min-width: 56px; text-align: right; }

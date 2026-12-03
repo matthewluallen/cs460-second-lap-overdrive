@@ -36,6 +36,7 @@
       <div id="kioskSummary" class="kiosk-summary"></div>
       <p class="kiosk-sub">Turn your car on and place it on the track, then connect. Bluetooth works in Chrome or Edge on this laptop.</p>
       <button id="kioskConnect" class="kiosk-primary kiosk-big">Connect my car</button>
+      <button id="kioskFind" class="kiosk-ghost" hidden>Find my car by proximity</button>
       <button id="kioskSim" class="kiosk-ghost">Use a practice car instead</button>
       <p id="kioskStatus" class="kiosk-status" role="status" aria-live="polite"></p>
     </div>
@@ -64,6 +65,7 @@
       <button id="connect" class="primary">Connect car</button>
       <button id="addSim" class="advanced-only">Add simulated car</button>
     </div>
+    <button id="findCar" hidden>Find my car by proximity →</button>
     <button id="demo" class="demo advanced-only">Try a two-car simulation →</button>
     <p id="bleNote" class="note"></p>
     <label class="field advanced-only">Practice layout (simulated cars)

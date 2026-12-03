@@ -1,10 +1,10 @@
 // Web Bluetooth transport. The page that calls this owns the radio; no server is involved.
-import {UUIDS, MANUFACTURER_KEY, modelFromManufacturerData} from './protocol.mjs';
+import {UUIDS, MANUFACTURER_KEY, modelFromManufacturerData, parseManufacturerData} from './protocol.mjs';
 
 export const bluetoothAvailable = () => typeof navigator !== 'undefined' && !!navigator.bluetooth;
 
 export class BleLink {
-  constructor(device) { this.device = device; this.listeners = new Set(); this.closed = new Set(); this.model = null; this.early = []; this.earlyDropped = 0; this.earlyDelivered = 0; this.active = true; this.notificationsReady = false; }
+  constructor(device) { this.device = device; this.listeners = new Set(); this.closed = new Set(); this.model = null; this.identifier = null; this.identifierHex = null; this.advRaw = null; this.early = []; this.earlyDropped = 0; this.earlyDelivered = 0; this.active = true; this.notificationsReady = false; }
   get name() { return (this.device.name || '').replace(/[^\x20-\x7e]/g, '').trim(); }
   get id() { return this.device.id; }
   onNotify(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -25,7 +25,12 @@ export class BleLink {
       await new Promise(async resolve => {
         const timer = setTimeout(resolve, 1500);
         device.addEventListener('advertisementreceived', event => {
-          const model = modelFromManufacturerData(event.manufacturerData?.get(MANUFACTURER_KEY));
+          const data = event.manufacturerData?.get(MANUFACTURER_KEY);
+          const parsed = parseManufacturerData(data);
+          // Capture the raw bytes and provisional identifier even if the model byte
+          // is absent, so a physical car's identifier can be read and verified.
+          if (parsed) { this.advRaw = parsed.raw; if (parsed.identifier !== null) { this.identifier = parsed.identifier; this.identifierHex = parsed.identifierHex; } }
+          const model = modelFromManufacturerData(data);
           if (model) { this.model = model; clearTimeout(timer); resolve(); }
         });
         try { await device.watchAdvertisements({signal: stop.signal}); } catch { clearTimeout(timer); resolve(); }
@@ -66,4 +71,62 @@ export async function chooseCar(showAll = false) {
     ? {acceptAllDevices: true, optionalServices: [UUIDS.service], optionalManufacturerData: [MANUFACTURER_KEY]}
     : {filters: [{services: [UUIDS.service]}], optionalManufacturerData: [MANUFACTURER_KEY]};
   return new BleLink(await navigator.bluetooth.requestDevice(options));
+}
+
+// --- Live proximity scan (experimental) ------------------------------------
+// Chrome exposes requestLeScan() only behind
+// chrome://flags/#enable-experimental-web-platform-features. It streams
+// advertisement events (with RSSI) for nearby devices WITHOUT connecting, so we
+// can show a live list where the car held against the laptop — the strongest
+// signal — rises to the top.
+export const leScanSupported = () => bluetoothAvailable() && typeof navigator.bluetooth.requestLeScan === 'function';
+export const rankByRssi = entries => [...entries].sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
+
+export async function scanCars(onUpdate) {
+  if (!leScanSupported()) throw new Error('Live scanning needs Chrome or Edge with chrome://flags/#enable-experimental-web-platform-features enabled, then a restart.');
+  const seen = new Map();
+  const handler = event => {
+    const data = event.manufacturerData?.get(MANUFACTURER_KEY);
+    const uuids = event.uuids || [];
+    if (!data && !uuids.includes(UUIDS.service)) return;   // Anki cars only
+    const parsed = parseManufacturerData(data), prev = seen.get(event.device.id) || {};
+    seen.set(event.device.id, {
+      device: event.device, id: event.device.id,
+      name: (event.device.name || '').replace(/[^\x20-\x7e]/g, '').trim() || prev.name || '',
+      model: parsed?.model ?? prev.model ?? null,
+      identifier: parsed?.identifier ?? prev.identifier ?? null,
+      identifierHex: parsed?.identifierHex ?? prev.identifierHex ?? null,
+      raw: parsed?.raw ?? prev.raw ?? null,
+      rssi: typeof event.rssi === 'number' ? event.rssi : (prev.rssi ?? null),
+      at: Date.now()
+    });
+    onUpdate(rankByRssi([...seen.values()]));
+  };
+  navigator.bluetooth.addEventListener('advertisementreceived', handler);
+  let scan;
+  try { scan = await navigator.bluetooth.requestLeScan({acceptAllAdvertisements: true, keepRepeatedDevices: true}); }
+  catch (error) { navigator.bluetooth.removeEventListener('advertisementreceived', handler); throw error; }
+  return {stop() { try { scan.stop(); } catch {} navigator.bluetooth.removeEventListener('advertisementreceived', handler); }};
+}
+
+// requestDevice filter that matches exactly one car by its broadcast identifier,
+// so the native chooser shows a single entry. Bytes 2..5 are the u32 identifier
+// (little-endian) in the manufacturer-data record; bytes 0..1 are masked out.
+export function identifierFilter(identifier) {
+  const prefix = new Uint8Array(6), mask = new Uint8Array([0, 0, 0xff, 0xff, 0xff, 0xff]);
+  new DataView(prefix.buffer).setUint32(2, identifier >>> 0, true);
+  return {manufacturerData: [{companyIdentifier: MANUFACTURER_KEY, dataPrefix: prefix, mask}]};
+}
+
+// Connect to a car chosen from the scan. A device discovered via requestLeScan
+// often cannot be connected to directly (no granted GATT permission), so if the
+// direct link fails we fall back to a chooser filtered to just this car.
+export async function linkForScan(entry) {
+  return new BleLink(entry.device);
+}
+export async function chooseCarByIdentifier(identifier) {
+  if (!bluetoothAvailable()) throw new Error('Web Bluetooth is not available.');
+  if (!Number.isFinite(identifier)) return chooseCar(true);
+  return new BleLink(await navigator.bluetooth.requestDevice(
+    {filters: [identifierFilter(identifier)], optionalServices: [UUIDS.service], optionalManufacturerData: [MANUFACTURER_KEY]}));
 }

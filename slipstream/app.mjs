@@ -3,7 +3,7 @@
 import {Game, TEAM_COLORS} from './game.mjs';
 import {trackFromPlan, trackValidation} from './track.mjs';
 import {SimWorld, LAYOUTS} from './sim.mjs';
-import {chooseCar, bluetoothAvailable} from './ble.mjs';
+import {chooseCar, bluetoothAvailable, leScanSupported, scanCars, linkForScan, chooseCarByIdentifier} from './ble.mjs';
 import {Renderer} from './render.mjs';
 import {WEAPON_LABEL} from './battle.mjs';
 import {humanLaneTarget} from './car.mjs';
@@ -34,6 +34,12 @@ function saveStudentLabel(driver) { const id = carIdentity(driver).deviceId; if 
 const PROFILE_PREFIX = 'slipstream.profile.';
 function loadStudentProfile(driver) { const id = carIdentity(driver).deviceId; if (!id) return null; try { return JSON.parse(localStorage.getItem(PROFILE_PREFIX + id)) || null; } catch { return null; } }
 function saveStudentProfile(driver) { const id = carIdentity(driver).deviceId; if (!id) return; try { localStorage.setItem(PROFILE_PREFIX + id, JSON.stringify({ceiling: Number.isFinite(driver.speedCeiling) ? driver.speedCeiling : null, label: driver.studentLabel ?? null})); } catch {} }
+// Identifier-keyed label registry. The car's broadcast u32 identifier is more
+// portable than the per-origin device.id (it is the same across browsers and
+// laptops), so a label saved against it can be shared and matches a physical car.
+const CARID_PREFIX = 'slipstream.carLabel.';
+function loadLabelById(idHex) { if (!idHex) return null; try { return localStorage.getItem(CARID_PREFIX + idHex) || null; } catch { return null; } }
+function saveLabelById(idHex, label) { if (!idHex) return; try { if (label) localStorage.setItem(CARID_PREFIX + idHex, label); else localStorage.removeItem(CARID_PREFIX + idHex); } catch {} }
 const TESTLOG_KEY = 'slipstream.testlog.v1', LEADER_KEY = 'slipstream.leaderboard.v1';
 function readStore(key) { try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : []; } catch { return []; } }
 function writeStore(key, rows) { try { localStorage.setItem(key, JSON.stringify(rows.slice(-500))); } catch {} }
@@ -303,33 +309,93 @@ try { const savedKit=localStorage.getItem(KIT_STORAGE); if(KIT_CHOICES.includes(
 $('kit').onchange=()=>{showKitNote();if(KIT_CHOICES.includes($('kit').value))try{localStorage.setItem(KIT_STORAGE,$('kit').value);}catch{}};showKitNote();
 if (!bluetoothAvailable()) { $('bleNote').textContent = 'Bluetooth is not available in this browser. Use desktop Chrome or Edge on HTTPS or localhost. Simulated cars still work.'; $('bleNote').classList.add('bad'); $('connect').disabled = true; }
 else $('bleNote').textContent = 'Select drivers, then explicitly start. Keep the track clear and someone next to it.';
+// Shared add-car path: takes an already-chosen BleLink (from the chooser or the
+// proximity scan) and runs the full tested connect/initialize/record flow.
+async function connectLink(link) {
+  if (game.drivers.length >= 4) throw new Error('The garage holds four cars. Disconnect one first.');
+  const kit=$('kit').value; // the explicit choice belongs to this connection attempt
+  if (game.drivers.some(d => d.car.connected && d.car.transport.id === link.id)) throw new Error('This car is already in the pit crew. Use its existing controls.');
+  log('Connecting to ' + (link.name || 'car') + '…');
+  try { await link.open(); } catch (error) { link.close(); throw error; }
+  const model = link.model && vehicles.models[String(link.model)] ? link.model : 0;
+  link.initializationProfile = ['sdk','sdk-plastic'].includes(kit) ? 'sdk' : 'fast-furious';
+  link.initializationOptions = kit==='sdk-plastic' ? {plasticTrack:true} : {};
+  if (game.drivers.length >= 4 || document.hidden) { link.close(); throw new Error('Connection cancelled: return to the host tab with an available garage slot.'); }
+  if (isStudent()) halt('Connecting a car');
+  const driver = game.addCar(link, {model, name: model ? vehicles.models[String(model)].name : 'Unidentified car', control: isStudent() ? 'browser' : 'none', beforeStart: d => {
+    assignDistinctColor(d);
+    if (!recorder.active) recorder.start(game.drivers.filter(x=>!x.car.simulated), 'Hardware connection and initialization');
+    recorder.add(d); $('record').textContent='Stop recording'; $('saveTrace').disabled=false; $('traceNote').textContent='Recording from initialization…';
+  }});
+  // Carry the broadcast identifier through for display + the id-keyed label registry.
+  driver.carIdentifier = link.identifier ?? null; driver.carIdentifierHex = link.identifierHex ?? null; driver.carAdvRaw = link.advRaw ?? null;
+  if (link.identifierHex) { const saved = loadLabelById(link.identifierHex); if (saved && !driver.studentLabel) driver.studentLabel = saved; }
+  recorder.mark('connection-options',{carId:driver.id,profile:link.initializationProfile,sdkPlasticTrackRequested:link.initializationOptions.plasticTrack===true,identifier:driver.carIdentifierHex});
+  link.onClose(() => driver.car.connectionLost());
+  addCard(driver);
+  log('Initializing ' + driver.car.name + ' (' + link.initializationProfile + (link.initializationOptions.plasticTrack?' · plastic-track comparison':'') + ')…' + (driver.carIdentifierHex ? ' · Car ID ' + driver.carIdentifierHex : ''));
+  await driver.car.initialization;
+  refresh();
+  log(driver.car.initializationStatus + (model ? '' : '. Model not reported; no Groundshock identity assumed.'));
+  return driver;
+}
 $('connect').onclick = async event => {
   try {
     if (game.drivers.length >= 4) throw new Error('The garage holds four cars. Disconnect one first.');
-    const kit=$('kit').value; // the explicit choice belongs to this connection attempt
-    const link = await chooseCar(event.shiftKey);
-    if (game.drivers.some(d => d.car.connected && d.car.transport.id === link.id)) throw new Error('This car is already in the pit crew. Use its existing controls.');
-    log('Connecting to ' + (link.name || 'car') + '…');
-    try { await link.open(); } catch (error) { link.close(); throw error; }
-    const model = link.model && vehicles.models[String(link.model)] ? link.model : 0;
-    link.initializationProfile = ['sdk','sdk-plastic'].includes(kit) ? 'sdk' : 'fast-furious';
-    link.initializationOptions = kit==='sdk-plastic' ? {plasticTrack:true} : {};
-    if (game.drivers.length >= 4 || document.hidden) { link.close(); throw new Error('Connection cancelled: return to the host tab with an available garage slot.'); }
-    if (isStudent()) halt('Connecting a car');
-    const driver = game.addCar(link, {model, name: model ? vehicles.models[String(model)].name : 'Unidentified car', control: isStudent() ? 'browser' : 'none', beforeStart: d => {
-      assignDistinctColor(d);
-      if (!recorder.active) recorder.start(game.drivers.filter(x=>!x.car.simulated), 'Hardware connection and initialization');
-      recorder.add(d); $('record').textContent='Stop recording'; $('saveTrace').disabled=false; $('traceNote').textContent='Recording from initialization…';
-    }});
-    recorder.mark('connection-options',{carId:driver.id,profile:link.initializationProfile,sdkPlasticTrackRequested:link.initializationOptions.plasticTrack===true});
-    link.onClose(() => driver.car.connectionLost());
-    addCard(driver);
-    log('Initializing ' + driver.car.name + ' (' + link.initializationProfile + (link.initializationOptions.plasticTrack?' · plastic-track comparison':'') + ')…');
-    await driver.car.initialization;
-    refresh();
-    log(driver.car.initializationStatus + (model ? '' : '. Model not reported; no Groundshock identity assumed.'));
+    await connectLink(await chooseCar(event.shiftKey));
   } catch (error) { if (error.name !== 'NotFoundError') log('Connect failed: ' + error.message); }
 };
+// Connect a car picked from the proximity scan: try the scanned device directly,
+// then fall back to a native chooser filtered to just that car by its identifier.
+async function connectScanEntry(entry) {
+  try { return await connectLink(await linkForScan(entry)); }
+  catch (error) {
+    if (error.name === 'NotFoundError') return null;
+    log('Direct connect unavailable (' + (error.message || error.name) + '); opening a filtered picker for this car…');
+    try { return await connectLink(await chooseCarByIdentifier(entry.identifier)); }
+    catch (err2) { if (err2.name !== 'NotFoundError') log('Connect failed: ' + err2.message); return null; }
+  }
+}
+// Live proximity scanner overlay. Shows nearby cars sorted by signal; the car
+// held against the laptop tops the list. onConnected(driver) fires after a pick.
+let scannerOpen = false;
+function openScanner(onConnected) {
+  if (scannerOpen) return;
+  if (!leScanSupported()) { log('Live proximity scan needs Chrome/Edge with chrome://flags/#enable-experimental-web-platform-features enabled, then a restart.'); return; }
+  scannerOpen = true;
+  let handle = null, cancelled = false;
+  const list = el('div', {className: 'scan-list'});
+  const status = el('p', {className: 'kiosk-status', textContent: 'Scanning… power on your car and hold it against the laptop.'});
+  const close = el('button', {className: 'kiosk-ghost', textContent: 'Cancel'});
+  const card = el('div', {className: 'kiosk-card'},
+    el('h1', {textContent: 'Find your car'}),
+    el('p', {className: 'kiosk-sub', textContent: 'Hold the car you want right against the laptop. The closest car rises to the top — pick it up to make it jump. Tap it to connect.'}),
+    list, status, close);
+  const overlay = el('section', {className: 'kiosk scanner-overlay', 'aria-label': 'Find your car'}, card);
+  document.body.append(overlay);
+  const teardown = () => { cancelled = true; handle?.stop?.(); overlay.remove(); scannerOpen = false; };
+  close.onclick = teardown;
+  const render = entries => {
+    status.textContent = entries.length ? 'Closest car is at the top. Pick yours up to make its bar jump, then tap it.' : 'Scanning… power on your car and hold it against the laptop.';
+    list.replaceChildren(...entries.map(entry => {
+      const already = game.drivers.some(d => d.car.connected && d.car.transport?.id === entry.id);
+      const badge = el('div', {className: 'car-badge'}); renderBadge(badge, entry.model ?? 0, entry.name, null);
+      const label = (entry.identifierHex ? 'Car ID ' + entry.identifierHex : (entry.name || 'Unknown car')) + (already ? ' · already connected' : '');
+      const pct = entry.rssi == null ? 4 : Math.max(4, Math.min(100, Math.round((entry.rssi + 100) / 70 * 100)));
+      const bar = el('div', {className: 'scan-signal'}, el('i', {style: 'width:' + pct + '%'}));
+      const row = el('button', {className: 'scan-row'},
+        el('div', {className: 'scan-meta'}, badge, el('span', {className: 'note', textContent: label})),
+        bar, el('span', {className: 'scan-rssi', textContent: entry.rssi == null ? '—' : entry.rssi + ' dBm'}));
+      if (Date.now() - entry.at > 5000) row.classList.add('stale');
+      if (already) row.disabled = true;
+      else row.onclick = async () => { teardown(); const driver = await connectScanEntry(entry); if (driver && onConnected) onConnected(driver); };
+      return row;
+    }));
+  };
+  scanCars(render).then(h => { if (cancelled) h.stop(); else handle = h; })
+    .catch(error => { status.textContent = error.message; status.classList.add('bad'); });
+}
+if ($('findCar') && leScanSupported()) { $('findCar').hidden = false; $('findCar').onclick = () => openScanner(); }
 
 // --- top bar ---------------------------------------------------------------------
 function sampleScanCounts() {
@@ -1208,6 +1274,10 @@ function mountKiosk() {
       finish('Welcome, ' + (K.name || 'driver') + '! Now scan the track, then Start driving.');
     } catch (e) { $('kioskStatus').textContent = e?.message || 'Could not connect. Try again or use a practice car.'; }
   };
+  if ($('kioskFind') && leScanSupported()) {
+    $('kioskFind').hidden = false;
+    $('kioskFind').onclick = () => openScanner(driver => { if (driver) { applyChoices(); finish('Welcome, ' + (K.name || 'driver') + '! Now scan the track, then Start driving.'); } });
+  }
   $('kioskSim').onclick = () => {
     const before = game.drivers.length;
     $('addSim').onclick();
