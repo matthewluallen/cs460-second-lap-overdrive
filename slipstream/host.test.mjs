@@ -17,7 +17,7 @@ import {RoundSession, ROUND_MODES, STORY_MISSIONS} from './session.mjs';
 
 // Execute the actual host handlers and loop with DOM stubs and the simulated
 // transport. These verify control logic, not browser rendering or real hardware.
-function host({injectFaults = false, advancingClock = false, bluetoothLink = null, stored = {}, view = 'advanced', apiCall = async () => ({})} = {}) {
+function host({injectFaults = false, advancingClock = false, bluetoothLink = null, stored = {}, view = 'advanced', apiCall = async () => ({}), identify = async () => true} = {}) {
   const transports = [];
   const nodes = new Map(), documentEvents = {}, windowEvents = {}, intervals = [];
   let now = 0, reads = 0;
@@ -52,6 +52,7 @@ function host({injectFaults = false, advancingClock = false, bluetoothLink = nul
     Option: function(text, value) { return {textContent: text, value}; },
     Renderer: class {draw() {} addEffect() {}}, bluetoothAvailable: () => !!bluetoothLink, chooseCar: async () => bluetoothLink,
     leScanSupported: () => false, scanCars: async () => ({stop() {}}), linkForScan: async e => e.device, chooseCarByIdentifier: async () => bluetoothLink,
+    __identifyCar: identify,   // the LED identity prompt; default auto-confirms in tests
     api: apiCall, channel: () => ({send: async () => {}, stop() {}}),
     setTimeout() {}, setInterval(fn) { intervals.push(fn); }, requestAnimationFrame() {},
     addEventListener(name, fn) { (windowEvents[name] ??= []).push(fn); }
@@ -698,6 +699,18 @@ test('student hardware pairing separates Bluetooth identity from selected model 
   assert.ok(radio.sent.some(packet=>packet[1]===0x33),'initialization requests the assigned LED color');
   assert.equal(radio.sent.some(packet=>packet[1]===0x24&&(packet[2]||packet[3])),false);
   await h.run('game.removeCar(game.drivers[0])');
+});
+
+test('student LED identity confirm: "not my car" disconnects it; "yes" keeps it',async()=>{
+  const reject=connectionRadio();reject.name='Q. Drive';
+  const h=host({view:'student',bluetoothLink:reject,identify:async()=>false});
+  await h.node('connect').click();await settle();
+  assert.equal(h.run('game.drivers.length'),0,'a car the student did not confirm is removed');
+  const keep=connectionRadio();keep.name='R. Drive';
+  const h2=host({view:'student',bluetoothLink:keep,identify:async()=>true});
+  await h2.node('connect').click();await h2.run('game.drivers[0].car.pumpPromise');
+  assert.equal(h2.run('game.drivers.length'),1,'a confirmed car stays connected');
+  await h2.run('game.removeCar(game.drivers[0])');
 });
 
 test('student LED changes validate color and stopped state and preserve distinct encoded colors on later connections',async()=>{

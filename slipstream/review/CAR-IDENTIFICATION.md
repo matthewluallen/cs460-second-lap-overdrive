@@ -28,7 +28,23 @@ little-endian u32 `identifier`, and always the **raw bytes**. The connect log an
 the recorder now carry `Car ID <hex>`. The identifier offset is marked provisional
 until confirmed on a real car — the raw dump lets us lock it.
 
-### 2. Live proximity scan (experimental) — the primary "which one am I holding"
+### 0. LED blink-to-confirm (challenge-response) — the reliable primary path
+After a student connects a real car, it **flashes its LED** (EFFECT.FLASH in its
+assigned colour) and a prompt asks "Which car lit up? Yes / No — not my car."
+**No** disconnects it so they can try the next entry; **Yes** keeps it and binds
+the broadcast identifier to the student's name. This needs no flags and works on
+every platform, so it is the default identification method in the student/kiosk
+flow. (`identifyCar`/`identifyPrompt` in app.mjs; host tests cover both answers
+via an injected `__identifyCar` seam.)
+
+> **Field result:** on the classroom MacBook, the live RSSI scan below is a dead
+> end — `requestLEScan` grants permission (Chrome's own preliminary scan even
+> lists devices) but **no `advertisementreceived` events reach the page**, a known
+> macOS in-page limitation (crbug.com/897312). The scanner now detects this (0
+> signals after 7s) and points the user to blink-to-confirm. Keep the scanner for
+> Android/ChromeOS machines where it works.
+
+### 2. Live proximity scan (experimental) — works only where in-page scanning does
 `scanCars` (ble.mjs) uses Chrome's `requestLeScan()` to stream advertisement
 events *with RSSI* without connecting, and the "Find my car" overlay shows nearby
 cars **sorted by signal strength**: hold your car against the laptop and it rises

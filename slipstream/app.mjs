@@ -58,7 +58,7 @@ import {api, channel} from './net.mjs';
 import {Recorder} from './trace.mjs';
 import {RoundSession, ROUND_MODES, STORY_MISSIONS} from './session.mjs';
 import {mountStudentLab} from './student-lab.mjs';
-import {rgb} from './protocol.mjs';
+import {rgb, EFFECT} from './protocol.mjs';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
@@ -124,7 +124,7 @@ function addCard(driver) {
   const studentName = el('input', {type:'text', className:'student-name', maxLength:32, value: driver.studentLabel ?? ''});
   studentName.setAttribute('placeholder','Driver name — who is this car?');
   studentName.setAttribute('aria-label','Driver name for this car');
-  studentName.oninput = () => { driver.studentLabel = studentName.value.trim() || null; saveStudentLabel(driver); saveStudentProfile(driver); renderClassroom(); };
+  studentName.oninput = () => { driver.studentLabel = studentName.value.trim() || null; saveStudentLabel(driver); saveStudentProfile(driver); saveLabelById(driver.carIdentifierHex, driver.studentLabel); renderClassroom(); };
   const savedProfile = loadStudentProfile(driver);
   if (savedProfile && Number.isFinite(savedProfile.ceiling)) driver.speedCeiling = savedProfile.ceiling;
   const carCeiling = el('input', {type:'number', min:0, max:1200, step:50, className:'car-ceiling', value: Number.isFinite(driver.speedCeiling) ? driver.speedCeiling : ''});
@@ -309,6 +309,40 @@ try { const savedKit=localStorage.getItem(KIT_STORAGE); if(KIT_CHOICES.includes(
 $('kit').onchange=()=>{showKitNote();if(KIT_CHOICES.includes($('kit').value))try{localStorage.setItem(KIT_STORAGE,$('kit').value);}catch{}};showKitNote();
 if (!bluetoothAvailable()) { $('bleNote').textContent = 'Bluetooth is not available in this browser. Use desktop Chrome or Edge on HTTPS or localhost. Simulated cars still work.'; $('bleNote').classList.add('bad'); $('connect').disabled = true; }
 else $('bleNote').textContent = 'Select drivers, then explicitly start. Keep the track clear and someone next to it.';
+// LED challenge-response: the connected car flashes so the student can confirm
+// it is the car in their hand. This is the reliable identification path when
+// live RSSI scanning is unavailable (e.g. macOS in-page requestLEScan).
+function identifyPrompt(driver) {
+  return new Promise(resolve => {
+    const badge = el('div', {className: 'car-badge'});
+    renderBadge(badge, driver.car.model, driver.studentLabel, Array.isArray(driver.car.color) ? colorHex(driver.car.color) : null);
+    const yes = el('button', {className: 'kiosk-primary', textContent: 'Yes — this is my car'});
+    const no = el('button', {className: 'kiosk-ghost', textContent: 'No — not my car'});
+    const card = el('div', {className: 'kiosk-card'},
+      el('h1', {textContent: 'Which car lit up?'}),
+      el('p', {className: 'kiosk-sub', textContent: 'The car you just connected is flashing its lights. Look at the track: is the car in your hand the one blinking?'}),
+      badge, el('div', {className: 'kiosk-row'}, no, yes));
+    const overlay = el('section', {className: 'kiosk identify-overlay', 'aria-label': 'Confirm your car'}, card);
+    document.body.append(overlay);
+    const done = v => { overlay.remove(); resolve(v); };
+    yes.onclick = () => done(true); no.onclick = () => done(false);
+  });
+}
+async function identifyCar(driver) {
+  const car = driver.car;
+  if (car.simulated) return true;
+  const color = Array.isArray(car.color) ? [...car.color] : [0, 1, 0];
+  try { car.setLights(color[0], color[1], color[2], EFFECT.FLASH, 12); } catch {}
+  const mine = await identifyPrompt(driver);
+  try { car.setLights(color[0], color[1], color[2]); } catch {}   // restore steady colour
+  return mine;
+}
+function discardDriver(driver) {
+  releasePad(driver, true);
+  if (driver.sim) world.removeCar(driver.sim);
+  const refs = cards.get(driver); refs?.card?.remove(); cards.delete(driver);
+  return game.removeCar(driver).then(refresh);
+}
 // Shared add-car path: takes an already-chosen BleLink (from the chooser or the
 // proximity scan) and runs the full tested connect/initialize/record flow.
 async function connectLink(link) {
@@ -337,6 +371,17 @@ async function connectLink(link) {
   await driver.car.initialization;
   refresh();
   log(driver.car.initializationStatus + (model ? '' : '. Model not reported; no Groundshock identity assumed.'));
+  // Confirm this is the physical car in hand by flashing it (student/kiosk only).
+  if (isStudent() && !driver.car.simulated) {
+    // __identifyCar is a test seam (the host harness auto-confirms); the browser has none.
+    const mine = await (typeof __identifyCar === 'function' ? __identifyCar(driver) : identifyCar(driver));
+    if (!mine) {
+      log('Not the car in hand — disconnected. Connect again and pick another entry.');
+      await discardDriver(driver);
+      const cancel = new Error('Not the right car'); cancel.name = 'NotFoundError'; throw cancel;
+    }
+    if (driver.carIdentifierHex && driver.studentLabel) saveLabelById(driver.carIdentifierHex, driver.studentLabel);
+  }
   return driver;
 }
 $('connect').onclick = async event => {
