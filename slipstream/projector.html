@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slipstream · Projector</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="projector" data-view="advanced">
+<header class="projector-head">
+  <h1>Slipstream · Live</h1>
+  <label class="field">Class code <input id="code" maxlength="32" placeholder="period1"></label>
+  <button id="saveBoard">Save board</button>
+  <span id="status" class="note">Enter a class code</span>
+</header>
+<main class="projector-main">
+  <section class="projector-map"><h2>Track positions</h2><div id="map"></div></section>
+  <section class="projector-grid"><h2>Cars</h2><table><thead><tr><th>Driver</th><th>Car</th><th>Speed</th><th>Lane</th><th>Laps</th><th>Battery</th><th>State</th></tr></thead><tbody id="grid"></tbody></table></section>
+  <section class="projector-board"><h2>Leaderboard · best lap</h2><ol id="board"></ol></section>
+</main>
+<script type="module" src="projector-page.mjs"></script>
+</body>
+</html>
