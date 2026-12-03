@@ -74,12 +74,12 @@ export async function chooseCar(showAll = false) {
 }
 
 // --- Live proximity scan (experimental) ------------------------------------
-// Chrome exposes requestLeScan() only behind
+// Chrome exposes requestLEScan() only behind
 // chrome://flags/#enable-experimental-web-platform-features. It streams
 // advertisement events (with RSSI) for nearby devices WITHOUT connecting, so we
 // can show a live list where the car held against the laptop — the strongest
 // signal — rises to the top.
-export const leScanSupported = () => bluetoothAvailable() && typeof navigator.bluetooth.requestLeScan === 'function';
+export const leScanSupported = () => bluetoothAvailable() && typeof navigator.bluetooth.requestLEScan === 'function';
 export const rankByRssi = entries => [...entries].sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
 
 export async function scanCars(onUpdate) {
@@ -104,7 +104,7 @@ export async function scanCars(onUpdate) {
   };
   navigator.bluetooth.addEventListener('advertisementreceived', handler);
   let scan;
-  try { scan = await navigator.bluetooth.requestLeScan({acceptAllAdvertisements: true, keepRepeatedDevices: true}); }
+  try { scan = await navigator.bluetooth.requestLEScan({acceptAllAdvertisements: true, keepRepeatedDevices: true}); }
   catch (error) { navigator.bluetooth.removeEventListener('advertisementreceived', handler); throw error; }
   return {stop() { try { scan.stop(); } catch {} navigator.bluetooth.removeEventListener('advertisementreceived', handler); }};
 }
@@ -118,7 +118,7 @@ export function identifierFilter(identifier) {
   return {manufacturerData: [{companyIdentifier: MANUFACTURER_KEY, dataPrefix: prefix, mask}]};
 }
 
-// Connect to a car chosen from the scan. A device discovered via requestLeScan
+// Connect to a car chosen from the scan. A device discovered via requestLEScan
 // often cannot be connected to directly (no granted GATT permission), so if the
 // direct link fails we fall back to a chooser filtered to just this car.
 export async function linkForScan(entry) {
